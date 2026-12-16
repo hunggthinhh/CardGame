@@ -1,0 +1,73 @@
+CREATE DATABASE IF NOT EXISTS cardgame CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE cardgame;
+
+CREATE TABLE users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(40) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    display_name VARCHAR(60) NOT NULL,
+    coins BIGINT NOT NULL DEFAULT 100000,
+    role ENUM('user','admin') NOT NULL DEFAULT 'user',
+    status ENUM('active','locked') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (coins >= 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE game_rooms (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    room_code VARCHAR(12) NOT NULL UNIQUE,
+    game_type ENUM('tien_len','to_tom') NOT NULL,
+    room_name VARCHAR(80) NOT NULL,
+    min_coins BIGINT NOT NULL DEFAULT 0,
+    max_players TINYINT UNSIGNED NOT NULL DEFAULT 4,
+    status ENUM('waiting','playing','finished') NOT NULL DEFAULT 'waiting',
+    created_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rooms_creator FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE room_players (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    room_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    seat_no TINYINT UNSIGNED NOT NULL,
+    joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_room_user (room_id, user_id),
+    UNIQUE KEY uq_room_seat (room_id, seat_no),
+    CONSTRAINT fk_rp_room FOREIGN KEY (room_id) REFERENCES game_rooms(id) ON DELETE CASCADE,
+    CONSTRAINT fk_rp_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE game_states (
+    room_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    state_json JSON NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_game_state_room FOREIGN KEY (room_id) REFERENCES game_rooms(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE coin_transactions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    admin_id BIGINT UNSIGNED NULL,
+    amount BIGINT NOT NULL,
+    balance_after BIGINT NOT NULL,
+    reason VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_ct_user FOREIGN KEY (user_id) REFERENCES users(id),
+    CONSTRAINT fk_ct_admin FOREIGN KEY (admin_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE game_history (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    room_id BIGINT UNSIGNED NULL,
+    game_type ENUM('tien_len','to_tom') NOT NULL,
+    winner_id BIGINT UNSIGNED NULL,
+    summary TEXT NULL,
+    played_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_history_room FOREIGN KEY (room_id) REFERENCES game_rooms(id),
+    CONSTRAINT fk_history_winner FOREIGN KEY (winner_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE INDEX idx_users_role_status ON users(role, status);
+CREATE INDEX idx_rooms_status_game ON game_rooms(status, game_type);
+CREATE INDEX idx_coin_user_date ON coin_transactions(user_id, created_at);
