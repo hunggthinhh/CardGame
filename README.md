@@ -32,3 +32,4 @@ Cấu hình trong `.env`:
 ```bash
 php artisan test
 ```
+# CardGame
