@@ -18,6 +18,7 @@ CREATE TABLE game_rooms (
     room_code VARCHAR(12) NOT NULL UNIQUE,
     game_type ENUM('tien_len','to_tom') NOT NULL,
     room_name VARCHAR(80) NOT NULL,
+    password_hash VARCHAR(255) NULL,
     min_coins BIGINT NOT NULL DEFAULT 0,
     max_players TINYINT UNSIGNED NOT NULL DEFAULT 4,
     status ENUM('waiting','playing','finished') NOT NULL DEFAULT 'waiting',

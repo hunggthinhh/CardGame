@@ -2,8 +2,8 @@
 
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CaoToController;
 use App\Http\Controllers\LobbyController;
-use App\Http\Controllers\TienLenController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -20,21 +20,23 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 Route::get('/register', [AuthController::class, 'registerDisabled'])->name('register');
 
-// Legacy URL redirects for backward compatibility
+// Legacy URL redirects
 Route::redirect('/auth/login.php', '/login');
 Route::redirect('/auth/register.php', '/register');
 Route::redirect('/lobby.php', '/lobby');
 Route::redirect('/admin/dashboard.php', '/admin');
-Route::redirect('/games/tien_len/index.php', '/games/tien-len');
+Route::redirect('/games/tien_len/index.php', '/games/cao-to');
+Route::redirect('/games/tien-len', '/games/cao-to');
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/lobby', [LobbyController::class, 'index'])->name('lobby');
+    Route::post('/lobby/rooms', [LobbyController::class, 'createRoom'])->name('lobby.rooms.store');
 
-    Route::prefix('/games/tien-len')->name('tien_len.')->group(function () {
-        Route::get('/', [TienLenController::class, 'index'])->name('index');
-        Route::post('/leave', [TienLenController::class, 'leave'])->name('leave');
-        Route::get('/{room}/state', [TienLenController::class, 'state'])->name('state');
-        Route::post('/{room}/action', [TienLenController::class, 'action'])->name('action');
+    Route::prefix('/games/cao-to')->name('cao_to.')->group(function () {
+        Route::get('/', [CaoToController::class, 'index'])->name('index');
+        Route::post('/leave', [CaoToController::class, 'leave'])->name('leave');
+        Route::get('/{room}/state', [CaoToController::class, 'state'])->name('state');
+        Route::post('/{room}/action', [CaoToController::class, 'action'])->name('action');
     });
 
     Route::middleware('admin')->prefix('/admin')->name('admin.')->group(function () {

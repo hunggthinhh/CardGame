@@ -107,7 +107,7 @@
     </section>
 
     <section class="admin-panel">
-        <h2>Tạo phòng Tiến lên miền Nam</h2>
+        <h2>Tạo phòng Cào Tố 3 lá</h2>
         <p class="muted">Admin tạo mã phòng; người chơi nhập mã chính xác để vào cùng bàn.</p>
         <form method="post" action="{{ route('admin.rooms.store') }}" class="admin-form">
             @csrf
@@ -129,7 +129,7 @@
     </section>
 
     <section class="admin-panel">
-        <h2>Phòng Tiến lên đang quản lý</h2>
+        <h2>Phòng Cào Tố đang quản lý</h2>
         @if ($rooms->isEmpty())
             <p class="muted">Chưa có phòng nào.</p>
         @else

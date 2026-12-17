@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Tiến lên miền Nam | CardGame')
+@section('title', 'Cào Tố 3 lá | CardGame')
 
 @section('content')
 <header class="topbar">
@@ -15,9 +15,10 @@
 
     @if (! $room)
         <section class="room-entry">
-            <h2>Nhập mã phòng</h2>
-            <form method="get" action="{{ route('tien_len.index') }}" class="room-entry-form">
-                <input name="code" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="Mã 6 ký tự" required>
+            <h2>{{ $needsPassword ? 'Nhập mật khẩu phòng' : 'Nhập mã phòng Cào Tố' }}</h2>
+            <form method="get" action="{{ route('cao_to.index') }}" class="room-entry-form">
+                <input name="code" value="{{ $pendingRoomCode }}" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="Mã 6 ký tự" required>
+                <input type="password" name="room_password" maxlength="50" placeholder="Mật khẩu phòng" {{ $needsPassword ? 'required autofocus' : '' }}>
                 <button class="btn btn-primary" type="submit">Vào phòng</button>
             </form>
         </section>
@@ -27,10 +28,10 @@
             class="table-preview game-table"
             id="room-table"
             data-room-id="{{ $room->id }}"
-            data-state-url="{{ route('tien_len.state', $room) }}"
-            data-action-url="{{ route('tien_len.action', $room) }}"
+            data-state-url="{{ route('cao_to.state', $room) }}"
+            data-action-url="{{ route('cao_to.action', $room) }}"
         >
-            <div class="table-label">TIẾN LÊN MIỀN NAM</div>
+            <div class="table-label">CÀO TỐ 3 LÁ</div>
             <div class="game-turn" id="game-turn">Đang tải ván chơi...</div>
             <div class="table-play" id="table-play"></div>
             @foreach ($players as $membership)
@@ -50,13 +51,14 @@
             <div class="game-message" id="game-message" role="status"></div>
             <div class="my-hand" id="my-hand"></div>
             <div class="game-buttons">
-                <button class="btn btn-primary" id="play-button" type="button">Đánh bài đã chọn</button>
-                <button class="table-btn" id="pass-button" type="button">Bỏ lượt</button>
+                <button class="btn btn-primary" id="call-button" type="button">Theo / Xem</button>
+                <button class="btn btn-primary" id="raise-button" type="button">Tố thêm</button>
+                <button class="table-btn danger" id="fold-button" type="button">Úp bài</button>
                 <button class="btn btn-primary" id="restart-button" type="button" hidden>Chơi ván mới</button>
             </div>
         </section>
 
-        <form method="post" action="{{ route('tien_len.leave') }}" class="leave-room-form">
+        <form method="post" action="{{ route('cao_to.leave') }}" class="leave-room-form">
             @csrf
             <input type="hidden" name="room_id" value="{{ $room->id }}">
             <button class="table-btn danger" type="submit">Rời phòng</button>
@@ -64,7 +66,7 @@
 
         <div class="notice" id="room-status">
             <strong>Đang tải trạng thái phòng...</strong>
-            <p>Chờ ít nhất 2 người để bắt đầu ván.</p>
+            <p>Chờ ít nhất 2 người để bắt đầu ván Cào Tố 3 lá.</p>
         </div>
     @endif
 </main>
@@ -77,10 +79,9 @@ const roomTable = document.getElementById('room-table');
 const stateUrl = roomTable.dataset.stateUrl;
 const actionUrl = roomTable.dataset.actionUrl;
 const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
-const selectedCards = new Set();
 let requestInProgress = false;
 const suitSymbols = {S: '♠', C: '♣', D: '♦', H: '♥'};
-const rankLabels = {'11': 'J', '12': 'Q', '13': 'K', '14': 'A', '15': '2'};
+const rankLabels = {'11': 'J', '12': 'Q', '13': 'K', '14': 'A'};
 
 function cardLabel(card) {
     const match = card.match(/^(\d+)([SCDH])$/);
@@ -94,13 +95,15 @@ function showError(message) {
     box.classList.add('error');
 }
 
-async function performAction(action, cards) {
+async function performAction(action, raiseAmount = 0) {
     if (requestInProgress) return;
     requestInProgress = true;
     try {
         const form = new FormData();
         form.append('action', action);
-        (cards || []).forEach(card => form.append('cards[]', card));
+        if (raiseAmount > 0) {
+            form.append('raise_amount', String(raiseAmount));
+        }
         const response = await fetch(actionUrl, {
             method: 'POST',
             headers: {
@@ -113,7 +116,6 @@ async function performAction(action, cards) {
         if (!response.ok) {
             showError(result.error || 'Không thể thực hiện thao tác.');
         } else {
-            selectedCards.clear();
             document.getElementById('game-message').classList.remove('error');
             await refreshRoom();
         }
@@ -134,16 +136,23 @@ function renderState(data) {
     data.players.forEach(player => {
         const seat = [...seats].find(item => Number(item.dataset.playerId) === Number(player.id));
         if (seat) {
-            seat.innerHTML = escapeHtml(player.display_name) + '<br><small>' +
-                (Number(player.id) === Number(data.current_user_id) ? 'Bạn' : escapeHtml(player.username)) +
-                (data.status !== 'waiting' ? ' · ' + player.card_count + ' lá' : '') + '</small>';
+            let info = Number(player.id) === Number(data.current_user_id) ? 'Bạn' : escapeHtml(player.username);
+            if (data.status !== 'waiting') {
+                info += ' · ' + Number(player.bet).toLocaleString() + ' xu';
+                if (player.folded) {
+                    info += ' (Úp)';
+                } else if (player.hand_label) {
+                    info += ' · ' + escapeHtml(player.hand_label);
+                }
+            }
+            seat.innerHTML = escapeHtml(player.display_name) + '<br><small>' + info + '</small>';
         }
     });
 
     if (data.status === 'waiting') {
         controls.hidden = true;
         turn.textContent = 'Đang chờ thêm người chơi';
-        status.innerHTML = '<strong>Đang chờ người chơi</strong><p>Ván tự bắt đầu khi có ít nhất 2 người trong phòng.</p>';
+        status.innerHTML = '<strong>Đang chờ người chơi</strong><p>Ván Cào Tố 3 lá tự bắt đầu khi có ít nhất 2 người trong phòng.</p>';
         return;
     }
 
@@ -152,56 +161,40 @@ function renderState(data) {
     turn.textContent = data.status === 'finished'
         ? 'Ván chơi đã kết thúc'
         : (isMyTurn ? 'ĐẾN LƯỢT BẠN' : 'Đang chờ lượt đối thủ');
-    status.innerHTML = '<strong>' + escapeHtml(data.message || '') + '</strong><p>Ván bài được đồng bộ trực tiếp giữa người chơi.</p>';
+    status.innerHTML = '<strong>' + escapeHtml(data.message || '') + '</strong><p>Sáp &gt; Liêng &gt; Ba Tây &gt; 9..0 nút.</p>';
 
     const currentPlay = document.getElementById('table-play');
     currentPlay.innerHTML = '';
-    if (data.trick) {
-        const owner = data.players.find(player => Number(player.id) === Number(data.trick.owner_user_id));
-        const title = document.createElement('div');
-        title.className = 'play-owner';
-        title.textContent = (owner ? owner.display_name : 'Người chơi') + ' đã đánh';
-        currentPlay.appendChild(title);
-        const cards = document.createElement('div');
-        cards.className = 'played-hand';
-        data.trick.cards.forEach(card => cards.appendChild(makeCard(card, false)));
-        currentPlay.appendChild(cards);
-    } else {
-        currentPlay.textContent = 'Lượt mới';
-    }
+    const potBox = document.createElement('div');
+    potBox.className = 'play-owner';
+    potBox.textContent = 'TỔNG POT: ' + Number(data.pot || 0).toLocaleString() + ' xu · Cược hiện tại: ' + Number(data.current_bet || 0).toLocaleString() + ' xu';
+    currentPlay.appendChild(potBox);
 
     const hand = document.getElementById('my-hand');
     hand.innerHTML = '';
     const me = data.players.find(player => Number(player.id) === Number(data.current_user_id));
     if (me && Array.isArray(me.hand)) {
-        me.hand.forEach(card => {
-            const button = makeCard(card, true);
-            button.classList.toggle('selected', selectedCards.has(card));
-            button.disabled = !isMyTurn || data.status !== 'playing';
-            button.addEventListener('click', () => {
-                if (selectedCards.has(card)) selectedCards.delete(card);
-                else selectedCards.add(card);
-                button.classList.toggle('selected', selectedCards.has(card));
-            });
-            hand.appendChild(button);
-        });
+        me.hand.forEach(card => hand.appendChild(makeCard(card)));
     }
 
-    document.getElementById('play-button').disabled = !isMyTurn || data.status !== 'playing';
-    document.getElementById('pass-button').disabled = !isMyTurn || data.status !== 'playing' || !data.trick;
+    const canAct = isMyTurn && data.status === 'playing' && me && !me.folded;
+    const ante = Number(data.ante || 1000);
+    document.getElementById('call-button').disabled = !canAct;
+    document.getElementById('raise-button').disabled = !canAct;
+    document.getElementById('raise-button').textContent = 'Tố +' + ante.toLocaleString() + ' xu';
+    document.getElementById('fold-button').disabled = !canAct;
     document.getElementById('restart-button').hidden = data.status !== 'finished';
-    document.getElementById('game-message').textContent = data.message || '';
+
+    const msg = (data.message || '') + (me && me.hand_label ? ' | Bài của bạn: ' + me.hand_label : '');
+    document.getElementById('game-message').textContent = msg;
 }
 
-function makeCard(card, selectable) {
+function makeCard(card) {
     const match = card.match(/^(\d+)([SCDH])$/);
-    const element = document.createElement(selectable ? 'button' : 'span');
-    if (selectable) {
-        element.type = 'button';
-        element.className = 'playing-card';
-    } else {
-        element.className = 'playing-card face-up compact';
-    }
+    const element = document.createElement('span');
+    element.className = 'playing-card face-up';
+    element.style.display = 'grid';
+    element.style.placeItems = 'center';
     element.textContent = cardLabel(card);
     if (match[2] === 'D' || match[2] === 'H') element.classList.add('red-suit');
     return element;
@@ -232,10 +225,9 @@ async function refreshRoom() {
     }
 }
 
-document.getElementById('play-button').addEventListener('click', () => {
-    performAction('play', [...selectedCards]);
-});
-document.getElementById('pass-button').addEventListener('click', () => performAction('pass'));
+document.getElementById('call-button').addEventListener('click', () => performAction('call'));
+document.getElementById('raise-button').addEventListener('click', () => performAction('raise'));
+document.getElementById('fold-button').addEventListener('click', () => performAction('fold'));
 document.getElementById('restart-button').addEventListener('click', () => performAction('restart'));
 refreshRoom();
 setInterval(refreshRoom, 1500);

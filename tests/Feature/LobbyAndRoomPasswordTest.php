@@ -1,0 +1,72 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\GameRoom;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class LobbyAndRoomPasswordTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_lobby_ensures_8_default_tables_exist(): void
+    {
+        $player = User::factory()->create(['coins' => 50000]);
+
+        $response = $this->actingAs($player)->get('/lobby');
+
+        $response->assertOk();
+        $response->assertSee('BAN001');
+        $response->assertSee('BAN008');
+        $this->assertSame(8, GameRoom::query()->where('room_code', 'like', 'BAN%')->count());
+    }
+
+    public function test_user_can_create_password_protected_room_and_others_must_enter_password(): void
+    {
+        $creator = User::factory()->create(['username' => 'creator1', 'coins' => 50000]);
+        $guest = User::factory()->create(['username' => 'guest1', 'coins' => 50000]);
+
+        $this->actingAs($creator)->post('/lobby/rooms', [
+            'room_name' => 'Phòng Riêng Tư',
+            'max_players' => 4,
+            'min_coins' => 1000,
+            'room_password' => 'bi_mat_123',
+        ])->assertRedirect('/games/cao-to');
+
+        $room = GameRoom::query()->where('room_name', 'Phòng Riêng Tư')->firstOrFail();
+        $this->assertTrue($room->hasPassword());
+        $this->assertDatabaseHas('room_players', [
+            'room_id' => $room->id,
+            'user_id' => $creator->id,
+        ]);
+
+        // Guest without password is rejected
+        $this->actingAs($guest)
+            ->get("/games/cao-to?code={$room->room_code}")
+            ->assertOk()
+            ->assertSee('Phòng này có mật khẩu');
+
+        $this->assertDatabaseMissing('room_players', [
+            'room_id' => $room->id,
+            'user_id' => $guest->id,
+        ]);
+
+        // Guest with wrong password is rejected
+        $this->actingAs($guest)
+            ->get("/games/cao-to?code={$room->room_code}&room_password=sai_roi")
+            ->assertOk()
+            ->assertSee('Mật khẩu phòng không đúng');
+
+        // Guest with correct password joins
+        $this->actingAs($guest)
+            ->get("/games/cao-to?code={$room->room_code}&room_password=bi_mat_123")
+            ->assertOk();
+
+        $this->assertDatabaseHas('room_players', [
+            'room_id' => $room->id,
+            'user_id' => $guest->id,
+        ]);
+    }
+}

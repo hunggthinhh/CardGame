@@ -21,10 +21,18 @@ class GameRoom extends Model
         'room_code',
         'game_type',
         'room_name',
+        'password_hash',
         'min_coins',
         'max_players',
         'status',
         'created_by',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password_hash',
     ];
 
     /**
@@ -38,6 +46,11 @@ class GameRoom extends Model
             'created_by' => 'integer',
             'created_at' => 'datetime',
         ];
+    }
+
+    public function hasPassword(): bool
+    {
+        return ! empty($this->password_hash);
     }
 
     public function creator(): BelongsTo

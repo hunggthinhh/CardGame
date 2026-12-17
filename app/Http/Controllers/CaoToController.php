@@ -3,24 +3,32 @@
 namespace App\Http\Controllers;
 
 use App\Models\GameRoom;
-use App\Services\TienLenRoomService;
+use App\Services\CaoToRoomService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-class TienLenController extends Controller
+class CaoToController extends Controller
 {
-    public function index(Request $request, TienLenRoomService $roomService): View
+    public function index(Request $request, CaoToRoomService $roomService): View
     {
         $user = $request->user();
         $error = null;
         $room = null;
+        $needsPassword = false;
+        $pendingRoomCode = '';
 
         if ($request->filled('code')) {
-            $joinResult = $roomService->joinByCode($user, (string) $request->query('code'));
+            $joinResult = $roomService->joinByCode(
+                $user,
+                (string) $request->query('code'),
+                $request->query('room_password')
+            );
             $room = $joinResult['room'];
             $error = $joinResult['error'];
+            $needsPassword = (bool) ($joinResult['needs_password'] ?? false);
+            $pendingRoomCode = (string) ($joinResult['room_code'] ?? strtoupper(trim((string) $request->query('code'))));
         } else {
             $room = $roomService->currentRoomFor($user);
         }
@@ -29,16 +37,18 @@ class TienLenController extends Controller
             ? $room->roomPlayers()->with('user:id,username,display_name')->get()
             : collect();
 
-        return view('games.tien_len.index', [
+        return view('games.cao_to.index', [
             'user' => $user,
             'room' => $room,
             'players' => $players,
             'error' => $error,
+            'needsPassword' => $needsPassword,
+            'pendingRoomCode' => $pendingRoomCode,
             'positionNames' => ['seat-bottom', 'seat-left', 'seat-top', 'seat-right'],
         ]);
     }
 
-    public function leave(Request $request, TienLenRoomService $roomService): RedirectResponse
+    public function leave(Request $request, CaoToRoomService $roomService): RedirectResponse
     {
         $validated = $request->validate([
             'room_id' => ['required', 'integer', 'min:1'],
@@ -49,7 +59,7 @@ class TienLenController extends Controller
         return redirect()->route('lobby');
     }
 
-    public function state(GameRoom $room, Request $request, TienLenRoomService $roomService): JsonResponse
+    public function state(GameRoom $room, Request $request, CaoToRoomService $roomService): JsonResponse
     {
         $result = $roomService->getState($room, $request->user());
 
@@ -58,21 +68,17 @@ class TienLenController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
-    public function action(GameRoom $room, Request $request, TienLenRoomService $roomService): JsonResponse
+    public function action(GameRoom $room, Request $request, CaoToRoomService $roomService): JsonResponse
     {
         $action = (string) $request->input('action', '');
-        if (! in_array($action, ['play', 'pass', 'restart'], true)) {
+        if (! in_array($action, ['call', 'raise', 'fold', 'restart'], true)) {
             return response()
                 ->json(['error' => 'Yêu cầu không hợp lệ'], 400)
                 ->header('Cache-Control', 'no-store');
         }
 
-        $cards = $request->input('cards', []);
-        if (! is_array($cards)) {
-            $cards = [];
-        }
-
-        $result = $roomService->performAction($room, $request->user(), $action, $cards);
+        $raiseAmount = (int) $request->input('raise_amount', 0);
+        $result = $roomService->performAction($room, $request->user(), $action, $raiseAmount);
 
         return response()
             ->json($result['payload'], $result['statusCode'])
