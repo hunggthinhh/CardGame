@@ -31,6 +31,12 @@ class CaoToController extends Controller
             $pendingRoomCode = (string) ($joinResult['room_code'] ?? strtoupper(trim((string) $request->query('code'))));
         } else {
             $room = $roomService->currentRoomFor($user);
+
+            if (! $room && $request->boolean('random')) {
+                $joinResult = $roomService->joinRandomRoom($user);
+                $room = $joinResult['room'];
+                $error = $joinResult['error'];
+            }
         }
 
         $players = $room

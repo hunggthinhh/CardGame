@@ -13,7 +13,39 @@ use Illuminate\Support\Facades\Hash;
 
 class CaoToRoomService
 {
-    public function __construct(private readonly CaoToEngine $engine) {}
+    public function __construct(
+        private readonly CaoToEngine $engine,
+        private readonly DefaultTablesService $defaultTablesService,
+    ) {}
+
+    /**
+     * @return array{room: ?GameRoom, error: ?string}
+     */
+    public function joinRandomRoom(User $user): array
+    {
+        $this->defaultTablesService->ensureDefaultTables();
+
+        $candidates = GameRoom::query()
+            ->where('status', 'waiting')
+            ->where('game_type', 'tien_len')
+            ->whereNull('password_hash')
+            ->where('min_coins', '<=', $user->coins)
+            ->withCount('roomPlayers')
+            ->get()
+            ->filter(fn (GameRoom $room): bool => $room->room_players_count < $room->max_players)
+            ->values();
+
+        if ($candidates->isEmpty()) {
+            return [
+                'room' => null,
+                'error' => 'Hiện chưa có phòng trống phù hợp với số xu của bạn.',
+            ];
+        }
+
+        $chosen = $candidates->random();
+
+        return $this->joinByCode($user, $chosen->room_code);
+    }
 
     /**
      * @return array{room: ?GameRoom, error: ?string, needs_password?: bool, room_code?: string}
@@ -177,6 +209,9 @@ class CaoToRoomService
                         'payload' => [
                             'room' => $this->serializeRoom($lockedRoom),
                             'status' => 'waiting',
+                            'ante' => $this->roomAnte($lockedRoom),
+                            'pot' => 0,
+                            'current_bet' => $this->roomAnte($lockedRoom),
                             'players' => array_map(static fn (array $player): array => [
                                 'id' => (int) $player['id'],
                                 'username' => $player['username'],
@@ -189,6 +224,7 @@ class CaoToRoomService
                                 'folded' => false,
                             ], $players),
                             'current_user_id' => $user->id,
+                            'my_coins' => (int) (User::query()->whereKey($user->id)->value('coins') ?? $user->coins),
                         ],
                     ];
                 }
@@ -217,13 +253,17 @@ class CaoToRoomService
 
             $state = $gameState->state_json;
             $publicState = $this->engine->publicState($state, $user->id);
+            $freshCoins = (int) (User::query()->whereKey($user->id)->value('coins') ?? $user->coins);
 
             return [
                 'statusCode' => 200,
                 'payload' => array_merge(
                     ['room' => $this->serializeRoom($lockedRoom)],
                     $publicState,
-                    ['current_user_id' => $user->id]
+                    [
+                        'current_user_id' => $user->id,
+                        'my_coins' => $freshCoins,
+                    ]
                 ),
             ];
         });

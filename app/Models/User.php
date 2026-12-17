@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Crypt;
+use Throwable;
 
 class User extends Authenticatable
 {
@@ -14,6 +16,14 @@ class User extends Authenticatable
     use HasFactory;
 
     public const UPDATED_AT = null;
+
+    public const ADMIN_PERMISSIONS = [
+        'create_user' => 'Tạo tài khoản',
+        'manage_players' => 'Quản lý người chơi (Xem / Khóa / Xu)',
+        'create_room' => 'Tạo phòng Cào Tố',
+        'manage_rooms' => 'Quản lý phòng Cào Tố (Xem / Đóng)',
+        'view_history' => 'Xem lịch sử ván đấu',
+    ];
 
     protected $table = 'users';
 
@@ -27,10 +37,12 @@ class User extends Authenticatable
     protected $fillable = [
         'username',
         'password_hash',
+        'password_encrypted',
         'display_name',
         'coins',
         'role',
         'status',
+        'permissions',
     ];
 
     /**
@@ -38,6 +50,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password_hash',
+        'password_encrypted',
     ];
 
     /**
@@ -47,6 +60,7 @@ class User extends Authenticatable
     {
         return [
             'coins' => 'integer',
+            'permissions' => 'array',
             'created_at' => 'datetime',
         ];
     }
@@ -66,9 +80,42 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return in_array($permission, $this->permissions ?? [], true);
+    }
+
+    public function hasAnyAdminPermission(): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        $granted = array_intersect(array_keys(self::ADMIN_PERMISSIONS), $this->permissions ?? []);
+
+        return count($granted) > 0;
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';
+    }
+
+    public function decryptedPassword(): ?string
+    {
+        if (empty($this->password_encrypted)) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($this->password_encrypted);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     public function createdRooms(): HasMany

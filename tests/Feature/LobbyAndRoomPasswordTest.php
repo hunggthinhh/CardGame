@@ -69,4 +69,34 @@ class LobbyAndRoomPasswordTest extends TestCase
             'user_id' => $guest->id,
         ]);
     }
+
+    public function test_clicking_enter_game_joins_a_random_public_room(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $player = User::factory()->create(['coins' => 5000]);
+
+        // Password-protected room should be skipped by random join
+        $lockedRoom = GameRoom::query()->create([
+            'room_code' => 'LOCK01',
+            'game_type' => 'tien_len',
+            'room_name' => 'Phòng Khóa',
+            'password_hash' => bcrypt('secret'),
+            'min_coins' => 0,
+            'max_players' => 4,
+            'status' => 'waiting',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($player)
+            ->get('/games/cao-to?random=1')
+            ->assertOk();
+
+        $this->assertDatabaseHas('room_players', [
+            'user_id' => $player->id,
+        ]);
+        $this->assertDatabaseMissing('room_players', [
+            'room_id' => $lockedRoom->id,
+            'user_id' => $player->id,
+        ]);
+    }
 }

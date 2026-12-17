@@ -5,10 +5,13 @@
 @section('content')
 <header class="topbar">
     <a class="brand" href="{{ route('lobby') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
-    <form method="post" action="{{ route('logout') }}" class="inline-form">
-        @csrf
-        <button type="submit" class="link-btn">Đăng xuất</button>
-    </form>
+    <div class="user-menu">
+        @include('partials.coin-bell')
+        <form method="post" action="{{ route('logout') }}" class="inline-form">
+            @csrf
+            <button type="submit" class="link-btn">Đăng xuất</button>
+        </form>
+    </div>
 </header>
 
 <main class="lobby-wrap">
@@ -33,170 +36,446 @@
         <div class="alert">{{ $errors->first() }}</div>
     @endif
 
-    <section class="admin-panel">
-        <h2>Tạo tài khoản cho người chơi</h2>
-        <p class="muted">Người chơi nhận tên đăng nhập và mật khẩu do Admin cấp.</p>
-        <form method="post" action="{{ route('admin.users.store') }}" class="admin-form">
-            @csrf
-            <label>Tên đăng nhập
-                <input name="username" value="{{ old('username') }}" required minlength="4" maxlength="40" pattern="[A-Za-z0-9_]+" autocomplete="off">
-            </label>
-            <label>Tên hiển thị
-                <input name="display_name" value="{{ old('display_name') }}" required minlength="2" maxlength="60">
-            </label>
-            <label>Mật khẩu
-                <input type="password" name="password" required minlength="8" autocomplete="new-password">
-            </label>
-            <label>Xu khởi tạo
-                <input type="number" name="initial_coins" value="{{ old('initial_coins', 100000) }}" min="0" required>
-            </label>
-            <button class="btn btn-primary" type="submit">Cấp tài khoản</button>
-        </form>
-    </section>
+    <aside class="admin-menubar" aria-label="Menu quản trị">
+        <nav class="admin-nav">
+            <button type="button" class="admin-nav-btn active" data-target="all">Tất cả mục</button>
+            @if ($currentUser->hasPermission('create_user'))
+                <button type="button" class="admin-nav-btn" data-target="create-user">Tạo tài khoản</button>
+            @endif
+            @if ($currentUser->hasPermission('manage_players'))
+                <button type="button" class="admin-nav-btn" data-target="player-list">Danh sách người chơi ({{ $users->count() }})</button>
+                <button type="button" class="admin-nav-btn" data-target="coin-history">Lịch sử nạp / rút ({{ $coinTransactions->count() }})</button>
+            @endif
+            @if ($currentUser->hasPermission('create_room'))
+                <button type="button" class="admin-nav-btn" data-target="create-room">Tạo phòng Cào Tố</button>
+            @endif
+            @if ($currentUser->hasPermission('manage_rooms'))
+                <button type="button" class="admin-nav-btn" data-target="room-list">Phòng Cào Tố đang quản lý ({{ $rooms->count() }})</button>
+            @endif
+            @if ($currentUser->hasPermission('view_history'))
+                <button type="button" class="admin-nav-btn" data-target="match-history">Lịch sử ván đấu ({{ $histories->count() }})</button>
+            @endif
+            @if ($currentUser->isAdmin())
+                <button type="button" class="admin-nav-btn" data-target="permissions">Phân quyền</button>
+            @endif
+        </nav>
+    </aside>
 
-    <section class="admin-panel">
-        <h2>Danh sách người chơi</h2>
-        @if ($users->isEmpty())
-            <p class="muted">Chưa có tài khoản người chơi nào.</p>
-        @else
-            <div class="table-wrap">
-                <table class="admin-table">
-                    <thead>
-                    <tr>
-                        <th>Tài khoản</th>
-                        <th>Tên hiển thị</th>
-                        <th>Xu</th>
-                        <th>Trạng thái</th>
-                        <th>Điều chỉnh xu</th>
-                        <th>Hành động</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach ($users as $row)
-                        <tr>
-                            <td>{{ $row->username }}</td>
-                            <td>{{ $row->display_name }}</td>
-                            <td>{{ number_format($row->coins) }}</td>
-                            <td>
-                                <span class="status {{ $row->isActive() ? 'active' : 'locked' }}">
-                                    {{ $row->isActive() ? 'Hoạt động' : 'Đã khóa' }}
-                                </span>
-                            </td>
-                            <td>
-                                <form method="post" action="{{ route('admin.users.coins', $row) }}" class="inline-form coin-adjust-form">
-                                    @csrf
-                                    <input type="number" name="amount" placeholder="+/- xu" required class="coin-input">
-                                    <button class="table-btn" type="submit">Cập nhật</button>
-                                </form>
-                            </td>
-                            <td>
-                                <form method="post" action="{{ route('admin.users.status', $row) }}" class="inline-form">
-                                    @csrf
-                                    <input type="hidden" name="status" value="{{ $row->isActive() ? 'locked' : 'active' }}">
-                                    <button class="table-btn {{ $row->isActive() ? 'danger' : '' }}" type="submit">
-                                        {{ $row->isActive() ? 'Khóa' : 'Mở khóa' }}
-                                    </button>
-                                </form>
-                            </td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
-            </div>
+    <div class="admin-main">
+        @if ($currentUser->hasPermission('create_user'))
+            <section class="admin-panel" id="section-create-user" data-admin-section="create-user">
+                <h2>Tạo tài khoản cho người chơi</h2>
+                <p class="muted">Người chơi nhận tên đăng nhập và mật khẩu do Admin cấp.</p>
+                <form method="post" action="{{ route('admin.users.store') }}" class="admin-form">
+                    @csrf
+                    <label>Tên đăng nhập
+                        <input name="username" value="{{ old('username') }}" required minlength="4" maxlength="40" pattern="[A-Za-z0-9_]+" autocomplete="off">
+                    </label>
+                    <label>Tên hiển thị
+                        <input name="display_name" value="{{ old('display_name') }}" required minlength="2" maxlength="60">
+                    </label>
+                    <label>Mật khẩu
+                        <input type="password" name="password" required minlength="8" autocomplete="new-password">
+                    </label>
+                    <label>Xu khởi tạo
+                        <input type="number" name="initial_coins" value="{{ old('initial_coins', 100000) }}" min="0" required>
+                    </label>
+                    <button class="btn btn-primary" type="submit">Cấp tài khoản</button>
+                </form>
+            </section>
         @endif
-    </section>
 
-    <section class="admin-panel">
-        <h2>Tạo phòng Cào Tố 3 lá</h2>
-        <p class="muted">Admin tạo mã phòng; người chơi nhập mã chính xác để vào cùng bàn.</p>
-        <form method="post" action="{{ route('admin.rooms.store') }}" class="admin-form">
-            @csrf
-            <label>Tên phòng
-                <input name="room_name" value="{{ old('room_name') }}" required minlength="2" maxlength="80" placeholder="Phòng đấu 1">
-            </label>
-            <label>Số người tối đa
-                <select name="max_players">
-                    <option value="2">2 người</option>
-                    <option value="3">3 người</option>
-                    <option value="4" selected>4 người</option>
-                </select>
-            </label>
-            <label>Xu tối thiểu
-                <input type="number" name="min_coins" value="{{ old('min_coins', 0) }}" min="0" required>
-            </label>
-            <button class="btn btn-primary" type="submit">Tạo mã phòng</button>
-        </form>
-    </section>
-
-    <section class="admin-panel">
-        <h2>Phòng Cào Tố đang quản lý</h2>
-        @if ($rooms->isEmpty())
-            <p class="muted">Chưa có phòng nào.</p>
-        @else
-            <div class="table-wrap">
-                <table class="admin-table">
-                    <thead>
-                    <tr>
-                        <th>Mã phòng</th>
-                        <th>Tên phòng</th>
-                        <th>Người</th>
-                        <th>Trạng thái</th>
-                        <th>Hành động</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach ($rooms as $room)
-                        <tr>
-                            <td><strong class="room-code">{{ $room->room_code }}</strong></td>
-                            <td>{{ $room->room_name }}</td>
-                            <td>{{ $room->room_players_count }} / {{ $room->max_players }}</td>
-                            <td>
-                                {{ $room->status === 'waiting' ? 'Đang chờ' : ($room->status === 'playing' ? 'Đang chơi' : 'Đã đóng') }}
-                            </td>
-                            <td>
-                                @if ($room->status !== 'finished')
-                                    <form method="post" action="{{ route('admin.rooms.close', $room) }}" class="inline-form">
-                                        @csrf
-                                        <button class="table-btn danger" type="submit">Đóng phòng</button>
-                                    </form>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
-            </div>
+        @if ($currentUser->hasPermission('manage_players'))
+            <section class="admin-panel" id="section-player-list" data-admin-section="player-list">
+                <h2>Danh sách người chơi</h2>
+                @if ($users->isEmpty())
+                    <p class="muted">Chưa có tài khoản người chơi nào.</p>
+                @else
+                    <form id="player-search-form" class="room-entry-form" style="margin-top: 12px;">
+                        <input id="player-search-input" placeholder="Tìm theo tên hiển thị hoặc tài khoản..." style="text-transform: none;">
+                        <button class="btn btn-primary" type="submit">Tìm kiếm</button>
+                        <button id="player-search-clear" class="table-btn" type="button" hidden>Xóa lọc</button>
+                    </form>
+                    <div class="table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                            <tr>
+                                <th>Tài khoản</th>
+                                <th>Tên hiển thị</th>
+                                <th>Mật khẩu</th>
+                                <th>Đổi mật khẩu</th>
+                                <th>Xu</th>
+                                <th>Trạng thái</th>
+                                <th>Nạp / Rút xu</th>
+                                <th>Hành động</th>
+                            </tr>
+                            </thead>
+                            <tbody id="player-table-body">
+                            @foreach ($users as $row)
+                                @php $plainPassword = $row->decryptedPassword(); @endphp
+                                <tr data-player-search="{{ mb_strtolower($row->username.' '.$row->display_name) }}">
+                                    <td>{{ $row->username }}</td>
+                                    <td>{{ $row->display_name }}</td>
+                                    <td>
+                                        @if ($plainPassword !== null)
+                                            <span class="pw-mask" data-password="{{ $plainPassword }}">••••••••</span>
+                                            <button type="button" class="table-btn pw-toggle-btn">Xem</button>
+                                        @else
+                                            <span class="muted">Chưa lưu</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        <form method="post" action="{{ route('admin.users.password', $row) }}" class="inline-form coin-adjust-form">
+                                            @csrf
+                                            <input type="text" name="new_password" minlength="8" placeholder="Mật khẩu mới" required class="coin-input" autocomplete="off">
+                                            <button class="table-btn" type="submit">Đổi MK</button>
+                                        </form>
+                                    </td>
+                                    <td>{{ number_format($row->coins) }}</td>
+                                    <td>
+                                        <span class="status {{ $row->isActive() ? 'active' : 'locked' }}">
+                                            {{ $row->isActive() ? 'Hoạt động' : 'Đã khóa' }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <form method="post" action="{{ route('admin.users.coins', $row) }}" class="inline-form coin-adjust-form">
+                                            @csrf
+                                            <input type="number" name="amount" min="1" placeholder="Số xu" required class="coin-input">
+                                            <button class="table-btn deposit" type="submit" name="operation" value="deposit">Nạp</button>
+                                            <button class="table-btn danger" type="submit" name="operation" value="withdraw">Rút</button>
+                                        </form>
+                                    </td>
+                                    <td>
+                                        <div class="coin-adjust-form">
+                                            <form method="post" action="{{ route('admin.users.status', $row) }}" class="inline-form">
+                                                @csrf
+                                                <input type="hidden" name="status" value="{{ $row->isActive() ? 'locked' : 'active' }}">
+                                                <button class="table-btn {{ $row->isActive() ? 'danger' : '' }}" type="submit">
+                                                    {{ $row->isActive() ? 'Khóa' : 'Mở khóa' }}
+                                                </button>
+                                            </form>
+                                            <form method="post" action="{{ route('admin.users.delete', $row) }}" class="inline-form" onsubmit="return confirm('Bạn chắc chắn muốn xóa tài khoản {{ $row->username }}?')">
+                                                @csrf
+                                                <button class="table-btn danger" type="submit">Xóa</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <p id="player-search-empty" class="muted" hidden style="margin-top: 10px;">Không tìm thấy người chơi phù hợp.</p>
+                @endif
+            </section>
         @endif
-    </section>
 
-    <section class="admin-panel">
-        <h2>Lịch sử ván đấu gần đây</h2>
-        @if ($histories->isEmpty())
-            <p class="muted">Chưa có ván đấu nào kết thúc.</p>
-        @else
-            <div class="table-wrap">
-                <table class="admin-table">
-                    <thead>
-                    <tr>
-                        <th>Phòng</th>
-                        <th>Người thắng</th>
-                        <th>Tóm tắt</th>
-                        <th>Thời gian</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach ($histories as $history)
-                        <tr>
-                            <td>{{ $history->room ? $history->room->room_code.' · '.$history->room->room_name : '—' }}</td>
-                            <td>{{ $history->winner?->display_name ?? '—' }}</td>
-                            <td>{{ $history->summary }}</td>
-                            <td>{{ $history->played_at?->format('d/m/Y H:i') }}</td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
-            </div>
+        @if ($currentUser->hasPermission('manage_players'))
+            <section class="admin-panel" id="section-coin-history" data-admin-section="coin-history">
+                <h2>Lịch sử nạp / rút xu</h2>
+                @if ($coinTransactions->isEmpty())
+                    <p class="muted">Chưa có giao dịch nạp / rút xu nào.</p>
+                @else
+                    <div class="table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                            <tr>
+                                <th>Người chơi</th>
+                                <th>Loại</th>
+                                <th>Số xu</th>
+                                <th>Số dư sau</th>
+                                <th>Lý do</th>
+                                <th>Người thực hiện</th>
+                                <th>Thời gian</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach ($coinTransactions as $tx)
+                                <tr>
+                                    <td>{{ $tx->user ? $tx->user->display_name.' ('.$tx->user->username.')' : '—' }}</td>
+                                    <td>
+                                        <span class="status {{ $tx->amount > 0 ? 'active' : 'locked' }}">
+                                            {{ $tx->amount > 0 ? 'Nạp' : 'Rút' }}
+                                        </span>
+                                    </td>
+                                    <td>{{ $tx->amount > 0 ? '+' : '' }}{{ number_format($tx->amount) }}</td>
+                                    <td>{{ number_format($tx->balance_after) }}</td>
+                                    <td>{{ $tx->reason }}</td>
+                                    <td>{{ $tx->admin?->display_name ?? '—' }}</td>
+                                    <td>{{ $tx->created_at?->format('d/m/Y H:i') }}</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
         @endif
-    </section>
+
+        @if ($currentUser->hasPermission('create_room'))
+            <section class="admin-panel" id="section-create-room" data-admin-section="create-room">
+                <h2>Tạo phòng Cào Tố 3 lá</h2>
+                <p class="muted">Admin tạo mã phòng; người chơi nhập mã chính xác để vào cùng bàn.</p>
+                <form method="post" action="{{ route('admin.rooms.store') }}" class="admin-form">
+                    @csrf
+                    <label>Tên phòng
+                        <input name="room_name" value="{{ old('room_name') }}" required minlength="2" maxlength="80" placeholder="Phòng đấu 1">
+                    </label>
+                    <label>Số người tối đa
+                        <select name="max_players">
+                            <option value="2">2 người</option>
+                            <option value="3">3 người</option>
+                            <option value="4" selected>4 người</option>
+                        </select>
+                    </label>
+                    <label>Xu tối thiểu
+                        <input type="number" name="min_coins" value="{{ old('min_coins', 0) }}" min="0" required>
+                    </label>
+                    <label>Mật khẩu phòng (để trống nếu công khai)
+                        <input type="password" name="room_password" maxlength="50" placeholder="Không bắt buộc" autocomplete="new-password">
+                    </label>
+                    <button class="btn btn-primary" type="submit">Tạo mã phòng</button>
+                </form>
+            </section>
+        @endif
+
+        @if ($currentUser->hasPermission('manage_rooms'))
+            <section class="admin-panel" id="section-room-list" data-admin-section="room-list">
+                <h2>Phòng Cào Tố đang quản lý</h2>
+                @if ($rooms->isEmpty())
+                    <p class="muted">Chưa có phòng nào.</p>
+                @else
+                    <div class="table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                            <tr>
+                                <th>Mã phòng</th>
+                                <th>Tên phòng</th>
+                                <th>Người</th>
+                                <th>Trạng thái</th>
+                                <th>Hành động</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach ($rooms as $room)
+                                <tr>
+                                    <td><strong class="room-code">{{ $room->room_code }}</strong></td>
+                                    <td>{{ $room->hasPassword() ? '🔒 ' : '' }}{{ $room->room_name }}</td>
+                                    <td>{{ $room->room_players_count }} / {{ $room->max_players }}</td>
+                                    <td>
+                                        {{ $room->status === 'waiting' ? 'Đang chờ' : ($room->status === 'playing' ? 'Đang chơi' : 'Đã đóng') }}
+                                    </td>
+                                    <td>
+                                        @if ($room->status !== 'finished')
+                                            <form method="post" action="{{ route('admin.rooms.close', $room) }}" class="inline-form">
+                                                @csrf
+                                                <button class="table-btn danger" type="submit">Đóng phòng</button>
+                                            </form>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <p id="player-search-empty" class="muted" hidden style="margin-top: 10px;">Không tìm thấy người chơi phù hợp.</p>
+                @endif
+            </section>
+        @endif
+
+        @if ($currentUser->hasPermission('view_history'))
+            <section class="admin-panel" id="section-match-history" data-admin-section="match-history">
+                <h2>Lịch sử ván đấu gần đây</h2>
+                @if ($histories->isEmpty())
+                    <p class="muted">Chưa có ván đấu nào kết thúc.</p>
+                @else
+                    <div class="table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                            <tr>
+                                <th>Phòng</th>
+                                <th>Người thắng</th>
+                                <th>Tóm tắt</th>
+                                <th>Thời gian</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach ($histories as $history)
+                                <tr>
+                                    <td>{{ $history->room ? $history->room->room_code.' · '.$history->room->room_name : '—' }}</td>
+                                    <td>{{ $history->winner?->display_name ?? '—' }}</td>
+                                    <td>{{ $history->summary }}</td>
+                                    <td>{{ $history->played_at?->format('d/m/Y H:i') }}</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <p id="player-search-empty" class="muted" hidden style="margin-top: 10px;">Không tìm thấy người chơi phù hợp.</p>
+                @endif
+            </section>
+        @endif
+
+        @if ($currentUser->isAdmin())
+            <section class="admin-panel" id="section-permissions" data-admin-section="permissions">
+                <h2>Phân quyền quản lý</h2>
+                <p class="muted">Chọn các quyền quản trị cho từng tài khoản. Tài khoản được cấp quyền nào chỉ vào được đúng mục đó.</p>
+                @if ($users->isEmpty())
+                    <p class="muted">Chưa có tài khoản người chơi nào để phân quyền.</p>
+                @else
+                    <div class="table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                            <tr>
+                                <th>Tài khoản</th>
+                                <th>Tên hiển thị</th>
+                                <th>Quyền quản lý được cấp</th>
+                                <th>Hành động</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach ($users as $row)
+                                @php
+                                    $formId = 'perm-form-'.$row->id;
+                                    $grantedCount = count(array_intersect(array_keys($permissionLabels), $row->permissions ?? []));
+                                    $preset = $grantedCount === 0 ? 'guest' : ($grantedCount === count($permissionLabels) ? 'admin' : 'custom');
+                                @endphp
+                                <tr>
+                                    <td>{{ $row->username }}</td>
+                                    <td>{{ $row->display_name }}</td>
+                                    <td>
+                                        <form id="{{ $formId }}" method="post" action="{{ route('admin.users.permissions', $row) }}">
+                                            @csrf
+                                            <select class="perm-role-select" data-form-id="{{ $formId }}">
+                                                <option value="guest" @selected($preset === 'guest')>Khách</option>
+                                                <option value="admin" @selected($preset === 'admin')>Admin (Quản lý)</option>
+                                                <option value="custom" @selected($preset === 'custom')>Tùy chỉnh quyền</option>
+                                            </select>
+                                            <div class="perm-grid" id="{{ $formId }}-grid" @if ($preset !== 'custom') hidden @endif>
+                                                @foreach ($permissionLabels as $permKey => $permLabel)
+                                                    <label class="perm-check">
+                                                        <input
+                                                            type="checkbox"
+                                                            name="permissions[]"
+                                                            value="{{ $permKey }}"
+                                                            @checked($row->hasPermission($permKey))
+                                                        >
+                                                        <span>{{ $permLabel }}</span>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </form>
+                                    </td>
+                                    <td>
+                                        <button type="submit" form="{{ $formId }}" class="table-btn">Lưu quyền</button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+        @endif
+    </div>
 </main>
 @endsection
+
+@push('scripts')
+<script>
+const navButtons = [...document.querySelectorAll('.admin-nav-btn')];
+const adminSections = [...document.querySelectorAll('[data-admin-section]')];
+const storageKey = 'admin_active_section';
+
+function setAdminSection(target) {
+    navButtons.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.target === target);
+    });
+    adminSections.forEach(section => {
+        section.hidden = target !== 'all' && section.dataset.adminSection !== target;
+    });
+    sessionStorage.setItem(storageKey, target);
+}
+
+navButtons.forEach(btn => {
+    btn.addEventListener('click', () => setAdminSection(btn.dataset.target));
+});
+
+const savedTarget = sessionStorage.getItem(storageKey);
+if (savedTarget && navButtons.some(btn => btn.dataset.target === savedTarget)) {
+    setAdminSection(savedTarget);
+}
+
+const playerSearchForm = document.getElementById('player-search-form');
+const playerSearchInput = document.getElementById('player-search-input');
+const playerSearchClear = document.getElementById('player-search-clear');
+const playerSearchEmpty = document.getElementById('player-search-empty');
+const playerRows = [...document.querySelectorAll('#player-table-body tr[data-player-search]')];
+
+function filterPlayers() {
+    const keyword = (playerSearchInput?.value || '').trim().toLowerCase();
+    let visibleCount = 0;
+
+    playerRows.forEach(row => {
+        const text = row.dataset.playerSearch || '';
+        const matched = keyword === '' || text.includes(keyword);
+        row.hidden = !matched;
+        if (matched) visibleCount++;
+    });
+
+    if (playerSearchEmpty) {
+        playerSearchEmpty.hidden = visibleCount > 0;
+    }
+    if (playerSearchClear) {
+        playerSearchClear.hidden = keyword === '';
+    }
+}
+
+if (playerSearchForm) {
+    playerSearchForm.addEventListener('submit', event => {
+        event.preventDefault();
+        filterPlayers();
+    });
+}
+
+if (playerSearchInput) {
+    playerSearchInput.addEventListener('input', filterPlayers);
+}
+
+if (playerSearchClear) {
+    playerSearchClear.addEventListener('click', () => {
+        playerSearchInput.value = '';
+        filterPlayers();
+    });
+}
+
+document.querySelectorAll('.perm-role-select').forEach(select => {
+    select.addEventListener('change', () => {
+        const formId = select.dataset.formId;
+        const form = document.getElementById(formId);
+        const grid = document.getElementById(formId + '-grid');
+        const checkboxes = form.querySelectorAll('input[type="checkbox"][name="permissions[]"]');
+
+        if (select.value === 'guest') {
+            checkboxes.forEach(cb => { cb.checked = false; });
+            if (grid) grid.hidden = true;
+        } else if (select.value === 'admin') {
+            checkboxes.forEach(cb => { cb.checked = true; });
+            if (grid) grid.hidden = true;
+        } else {
+            if (grid) grid.hidden = false;
+        }
+    });
+});
+document.querySelectorAll('.pw-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const mask = btn.previousElementSibling;
+        if (!mask) return;
+        const shown = btn.dataset.shown === '1';
+        mask.textContent = shown ? '••••••••' : mask.dataset.password;
+        btn.textContent = shown ? 'Xem' : 'Ẩn';
+        btn.dataset.shown = shown ? '0' : '1';
+    });
+});
+</script>
+@endpush

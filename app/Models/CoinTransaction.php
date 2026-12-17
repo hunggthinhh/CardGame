@@ -20,6 +20,8 @@ class CoinTransaction extends Model
         'amount',
         'balance_after',
         'reason',
+        'read_at',
+        'admin_read_at',
     ];
 
     /**
@@ -33,6 +35,8 @@ class CoinTransaction extends Model
             'amount' => 'integer',
             'balance_after' => 'integer',
             'created_at' => 'datetime',
+            'read_at' => 'datetime',
+            'admin_read_at' => 'datetime',
         ];
     }
 

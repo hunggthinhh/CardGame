@@ -5,10 +5,12 @@ CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(40) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
+    password_encrypted TEXT NULL,
     display_name VARCHAR(60) NOT NULL,
     coins BIGINT NOT NULL DEFAULT 100000,
     role ENUM('user','admin') NOT NULL DEFAULT 'user',
     status ENUM('active','locked') NOT NULL DEFAULT 'active',
+    permissions JSON NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CHECK (coins >= 0)
 ) ENGINE=InnoDB;
@@ -54,6 +56,8 @@ CREATE TABLE coin_transactions (
     balance_after BIGINT NOT NULL,
     reason VARCHAR(255) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at TIMESTAMP NULL,
+    admin_read_at TIMESTAMP NULL,
     CONSTRAINT fk_ct_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_ct_admin FOREIGN KEY (admin_id) REFERENCES users(id)
 ) ENGINE=InnoDB;

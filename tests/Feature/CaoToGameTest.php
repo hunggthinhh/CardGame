@@ -80,4 +80,27 @@ class CaoToGameTest extends TestCase
 
         $this->assertSame('playing', $room->fresh()->status);
     }
+
+    public function test_waiting_room_exposes_ante_bet_amount(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $p1 = User::factory()->create(['username' => 'solo_player', 'coins' => 50000]);
+
+        $room = GameRoom::query()->create([
+            'room_code' => 'WAIT01',
+            'game_type' => 'tien_len',
+            'room_name' => 'Bàn Chờ',
+            'min_coins' => 2000,
+            'max_players' => 4,
+            'status' => 'waiting',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($p1)->get('/games/cao-to?code=WAIT01')->assertOk();
+
+        $this->actingAs($p1)->getJson("/games/cao-to/{$room->id}/state")
+            ->assertOk()
+            ->assertJsonPath('status', 'waiting')
+            ->assertJsonPath('ante', 2000);
+    }
 }

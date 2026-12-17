@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CaoToController;
 use App\Http\Controllers\LobbyController;
+use App\Http\Controllers\NotificationController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +32,8 @@ Route::redirect('/games/tien-len', '/games/cao-to');
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/lobby', [LobbyController::class, 'index'])->name('lobby');
     Route::post('/lobby/rooms', [LobbyController::class, 'createRoom'])->name('lobby.rooms.store');
+    Route::get('/notifications/coins', [NotificationController::class, 'coins'])->name('notifications.coins');
+    Route::post('/notifications/coins/read', [NotificationController::class, 'markCoinsRead'])->name('notifications.coins.read');
 
     Route::prefix('/games/cao-to')->name('cao_to.')->group(function () {
         Route::get('/', [CaoToController::class, 'index'])->name('index');
@@ -41,10 +44,29 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('admin')->prefix('/admin')->name('admin.')->group(function () {
         Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
-        Route::post('/users', [AdminDashboardController::class, 'createUser'])->name('users.store');
-        Route::post('/users/{target}/status', [AdminDashboardController::class, 'updateUserStatus'])->name('users.status');
-        Route::post('/users/{target}/coins', [AdminDashboardController::class, 'adjustUserCoins'])->name('users.coins');
-        Route::post('/rooms', [AdminDashboardController::class, 'createRoom'])->name('rooms.store');
-        Route::post('/rooms/{room}/close', [AdminDashboardController::class, 'closeRoom'])->name('rooms.close');
+        Route::post('/users', [AdminDashboardController::class, 'createUser'])
+            ->middleware('admin:create_user')
+            ->name('users.store');
+        Route::post('/users/{target}/status', [AdminDashboardController::class, 'updateUserStatus'])
+            ->middleware('admin:manage_players')
+            ->name('users.status');
+        Route::post('/users/{target}/coins', [AdminDashboardController::class, 'adjustUserCoins'])
+            ->middleware('admin:manage_players')
+            ->name('users.coins');
+        Route::post('/users/{target}/password', [AdminDashboardController::class, 'updateUserPassword'])
+            ->middleware('admin:manage_players')
+            ->name('users.password');
+        Route::post('/users/{target}/delete', [AdminDashboardController::class, 'deleteUser'])
+            ->middleware('admin:manage_players')
+            ->name('users.delete');
+        Route::post('/users/{target}/permissions', [AdminDashboardController::class, 'updatePermissions'])
+            ->middleware('admin:super')
+            ->name('users.permissions');
+        Route::post('/rooms', [AdminDashboardController::class, 'createRoom'])
+            ->middleware('admin:create_room')
+            ->name('rooms.store');
+        Route::post('/rooms/{room}/close', [AdminDashboardController::class, 'closeRoom'])
+            ->middleware('admin:manage_rooms')
+            ->name('rooms.close');
     });
 });

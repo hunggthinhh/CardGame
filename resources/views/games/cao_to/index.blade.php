@@ -5,7 +5,14 @@
 @section('content')
 <header class="topbar">
     <a class="brand" href="{{ route('lobby') }}">← <span class="gold">QUAY LẠI SẢNH</span></a>
-    <div class="user-menu"><b>🪙 {{ number_format($user->coins) }} xu</b></div>
+    <div class="user-menu">
+        <b id="user-coins" data-suffix=" xu">🪙 {{ number_format($user->coins) }} xu</b>
+        @include('partials.coin-bell')
+        <form method="post" action="{{ route('logout') }}" class="inline-form">
+            @csrf
+            <button type="submit" class="link-btn">Đăng xuất</button>
+        </form>
+    </div>
 </header>
 
 <main class="game-placeholder">
@@ -50,6 +57,16 @@
         <section class="game-controls" id="game-controls" hidden>
             <div class="game-message" id="game-message" role="status"></div>
             <div class="my-hand" id="my-hand"></div>
+            <div class="bet-controls" id="bet-controls">
+                <label class="bet-input-wrap">Mức tố thêm:
+                    <input type="number" id="raise-amount-input" min="100" step="100" value="1000">
+                </label>
+                <div class="bet-presets">
+                    <button type="button" class="table-btn bet-preset" data-mult="1">1x sàn</button>
+                    <button type="button" class="table-btn bet-preset" data-mult="2">2x sàn</button>
+                    <button type="button" class="table-btn bet-preset" data-mult="5">5x sàn</button>
+                </div>
+            </div>
             <div class="game-buttons">
                 <button class="btn btn-primary" id="call-button" type="button">Theo / Xem</button>
                 <button class="btn btn-primary" id="raise-button" type="button">Tố thêm</button>
@@ -79,6 +96,7 @@ const roomTable = document.getElementById('room-table');
 const stateUrl = roomTable.dataset.stateUrl;
 const actionUrl = roomTable.dataset.actionUrl;
 const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+const positionNames = ['seat-bottom', 'seat-left', 'seat-top', 'seat-right'];
 let requestInProgress = false;
 const suitSymbols = {S: '♠', C: '♣', D: '♦', H: '♥'};
 const rankLabels = {'11': 'J', '12': 'Q', '13': 'K', '14': 'A'};
@@ -131,27 +149,56 @@ function renderState(data) {
     const controls = document.getElementById('game-controls');
     const turn = document.getElementById('game-turn');
     const status = document.getElementById('room-status');
+    const coinsBadge = document.getElementById('user-coins');
     const seats = roomTable.querySelectorAll('.seat[data-player-id]');
 
-    data.players.forEach(player => {
-        const seat = [...seats].find(item => Number(item.dataset.playerId) === Number(player.id));
-        if (seat) {
-            let info = Number(player.id) === Number(data.current_user_id) ? 'Bạn' : escapeHtml(player.username);
-            if (data.status !== 'waiting') {
-                info += ' · ' + Number(player.bet).toLocaleString() + ' xu';
-                if (player.folded) {
-                    info += ' (Úp)';
-                } else if (player.hand_label) {
-                    info += ' · ' + escapeHtml(player.hand_label);
-                }
-            }
-            seat.innerHTML = escapeHtml(player.display_name) + '<br><small>' + info + '</small>';
+    if (coinsBadge && typeof data.my_coins === 'number') {
+        coinsBadge.textContent = '🪙 ' + Number(data.my_coins).toLocaleString() + ' xu';
+    }
+
+    // Đồng bộ danh sách ghế ngồi (tự thêm ghế mới nếu có người vừa vào)
+    const activeIds = new Set(data.players.map(p => Number(p.id)));
+    roomTable.querySelectorAll('.seat[data-player-id]').forEach(el => {
+        if (!activeIds.has(Number(el.dataset.playerId))) {
+            el.remove();
         }
     });
+
+    data.players.forEach(player => {
+        const isYou = Number(player.id) === Number(data.current_user_id);
+        let seat = roomTable.querySelector('.seat[data-player-id="' + Number(player.id) + '"]');
+        if (!seat) {
+            seat = document.createElement('div');
+            const posClass = positionNames[Number(player.seat_no)] || 'seat-top';
+            seat.className = 'seat ' + posClass + (isYou ? ' you' : '');
+            seat.dataset.playerId = String(player.id);
+            roomTable.appendChild(seat);
+        }
+
+        let info = isYou ? 'Bạn' : escapeHtml(player.username);
+        if (data.status !== 'waiting') {
+            info += ' · Cược ' + Number(player.bet).toLocaleString() + ' xu';
+            if (player.folded) {
+                info += ' (Úp)';
+            } else if (player.hand_label) {
+                info += ' · ' + escapeHtml(player.hand_label);
+            }
+        }
+        seat.innerHTML = escapeHtml(player.display_name) + '<br><small>' + info + '</small>';
+    });
+
+    const currentPlay = document.getElementById('table-play');
+    currentPlay.innerHTML = '';
+
+    const anteAmount = Number(data.ante || 1000);
 
     if (data.status === 'waiting') {
         controls.hidden = true;
         turn.textContent = 'Đang chờ thêm người chơi';
+        const waitBetBox = document.createElement('div');
+        waitBetBox.className = 'play-owner';
+        waitBetBox.textContent = 'MỨC CƯỢC SÀN: ' + anteAmount.toLocaleString() + ' xu';
+        currentPlay.appendChild(waitBetBox);
         status.innerHTML = '<strong>Đang chờ người chơi</strong><p>Ván Cào Tố 3 lá tự bắt đầu khi có ít nhất 2 người trong phòng.</p>';
         return;
     }
@@ -163,11 +210,9 @@ function renderState(data) {
         : (isMyTurn ? 'ĐẾN LƯỢT BẠN' : 'Đang chờ lượt đối thủ');
     status.innerHTML = '<strong>' + escapeHtml(data.message || '') + '</strong><p>Sáp &gt; Liêng &gt; Ba Tây &gt; 9..0 nút.</p>';
 
-    const currentPlay = document.getElementById('table-play');
-    currentPlay.innerHTML = '';
     const potBox = document.createElement('div');
     potBox.className = 'play-owner';
-    potBox.textContent = 'TỔNG POT: ' + Number(data.pot || 0).toLocaleString() + ' xu · Cược hiện tại: ' + Number(data.current_bet || 0).toLocaleString() + ' xu';
+    potBox.textContent = 'SÀN: ' + anteAmount.toLocaleString() + ' xu · TỔNG POT: ' + Number(data.pot || 0).toLocaleString() + ' xu · CƯỢC HIỆN TẠI: ' + Number(data.current_bet || 0).toLocaleString() + ' xu';
     currentPlay.appendChild(potBox);
 
     const hand = document.getElementById('my-hand');
@@ -179,9 +224,24 @@ function renderState(data) {
 
     const canAct = isMyTurn && data.status === 'playing' && me && !me.folded;
     const ante = Number(data.ante || 1000);
-    document.getElementById('call-button').disabled = !canAct;
+    const toCall = me ? Math.max(0, Number(data.current_bet || 0) - Number(me.bet || 0)) : 0;
+    const raiseInput = document.getElementById('raise-amount-input');
+
+    if (raiseInput && !raiseInput.dataset.touched) {
+        raiseInput.value = String(ante);
+    }
+    document.querySelectorAll('.bet-preset').forEach(btn => {
+        btn.dataset.ante = String(ante);
+    });
+
+    const callBtn = document.getElementById('call-button');
+    callBtn.disabled = !canAct;
+    callBtn.textContent = toCall > 0 ? 'Theo (+' + toCall.toLocaleString() + ' xu)' : 'Xem bài';
+
+    const raiseVal = Math.max(100, Number(raiseInput?.value || ante));
     document.getElementById('raise-button').disabled = !canAct;
-    document.getElementById('raise-button').textContent = 'Tố +' + ante.toLocaleString() + ' xu';
+    document.getElementById('raise-button').textContent = 'Tố +' + raiseVal.toLocaleString() + ' xu';
+    document.getElementById('bet-controls').hidden = !canAct;
     document.getElementById('fold-button').disabled = !canAct;
     document.getElementById('restart-button').hidden = data.status !== 'finished';
 
@@ -225,10 +285,35 @@ async function refreshRoom() {
     }
 }
 
+const raiseInputEl = document.getElementById('raise-amount-input');
+if (raiseInputEl) {
+    raiseInputEl.addEventListener('input', () => {
+        raiseInputEl.dataset.touched = '1';
+        const val = Math.max(100, Number(raiseInputEl.value || 1000));
+        document.getElementById('raise-button').textContent = 'Tố +' + val.toLocaleString() + ' xu';
+    });
+}
+
+document.querySelectorAll('.bet-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const mult = Number(btn.dataset.mult || 1);
+        const base = Number(btn.dataset.ante || 1000);
+        if (raiseInputEl) {
+            raiseInputEl.value = String(base * mult);
+            raiseInputEl.dataset.touched = '1';
+            document.getElementById('raise-button').textContent = 'Tố +' + (base * mult).toLocaleString() + ' xu';
+        }
+    });
+});
+
 document.getElementById('call-button').addEventListener('click', () => performAction('call'));
-document.getElementById('raise-button').addEventListener('click', () => performAction('raise'));
+document.getElementById('raise-button').addEventListener('click', () => {
+    const raiseAmount = Math.max(100, Number(raiseInputEl?.value || 1000));
+    performAction('raise', raiseAmount);
+});
 document.getElementById('fold-button').addEventListener('click', () => performAction('fold'));
 document.getElementById('restart-button').addEventListener('click', () => performAction('restart'));
+
 refreshRoom();
 setInterval(refreshRoom, 1500);
 </script>

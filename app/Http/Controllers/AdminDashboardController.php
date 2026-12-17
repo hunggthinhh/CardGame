@@ -10,40 +10,58 @@ use App\Models\User;
 use App\Services\FixedAdminService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 class AdminDashboardController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $currentUser = $request->user();
         $totalUsers = User::query()->where('role', 'user')->count();
         $totalCoins = (int) User::query()->sum('coins');
 
-        $users = User::query()
-            ->where('role', 'user')
-            ->orderByDesc('created_at')
-            ->get();
+        $users = ($currentUser->isAdmin() || $currentUser->hasPermission('manage_players'))
+            ? User::query()->where('role', 'user')->orderByDesc('created_at')->get()
+            : collect();
 
-        $rooms = GameRoom::query()
-            ->where('game_type', 'tien_len')
-            ->withCount('roomPlayers')
-            ->orderByDesc('created_at')
-            ->get();
+        $rooms = $currentUser->hasPermission('manage_rooms')
+            ? GameRoom::query()
+                ->where('game_type', 'tien_len')
+                ->withCount('roomPlayers')
+                ->orderByDesc('created_at')
+                ->get()
+            : collect();
 
-        $histories = GameHistory::query()
-            ->with(['winner:id,display_name,username', 'room:id,room_code,room_name'])
-            ->orderByDesc('played_at')
-            ->limit(10)
-            ->get();
+        $histories = $currentUser->hasPermission('view_history')
+            ? GameHistory::query()
+                ->with(['winner:id,display_name,username', 'room:id,room_code,room_name'])
+                ->orderByDesc('played_at')
+                ->limit(10)
+                ->get()
+            : collect();
+
+        $coinTransactions = $currentUser->hasPermission('manage_players')
+            ? CoinTransaction::query()
+                ->with(['user:id,username,display_name', 'admin:id,username,display_name'])
+                ->whereNotNull('admin_id')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+            : collect();
 
         return view('admin.dashboard', [
+            'currentUser' => $currentUser,
             'totalUsers' => $totalUsers,
             'totalCoins' => $totalCoins,
             'users' => $users,
             'rooms' => $rooms,
             'histories' => $histories,
+            'coinTransactions' => $coinTransactions,
+            'permissionLabels' => User::ADMIN_PERMISSIONS,
         ]);
     }
 
@@ -70,6 +88,7 @@ class AdminDashboardController extends Controller
             $player = User::query()->create([
                 'username' => trim($validated['username']),
                 'password_hash' => Hash::make($validated['password']),
+                'password_encrypted' => Crypt::encryptString($validated['password']),
                 'display_name' => trim($validated['display_name']),
                 'coins' => (int) $validated['initial_coins'],
                 'role' => 'user',
@@ -112,26 +131,96 @@ class AdminDashboardController extends Controller
             ->with('success', $status === 'locked' ? 'Đã khóa tài khoản người chơi.' : 'Đã mở khóa tài khoản người chơi.');
     }
 
+    public function updateUserPassword(
+        Request $request,
+        User $target,
+        FixedAdminService $fixedAdminService
+    ): RedirectResponse {
+        if ($target->isAdmin() || strtolower($target->username) === $fixedAdminService->fixedAdminUsername()) {
+            return redirect()
+                ->route('admin.dashboard')
+                ->withErrors(['admin' => 'Không thể đổi mật khẩu tài khoản quản trị cố định tại đây.']);
+        }
+
+        $validated = $request->validate([
+            'new_password' => ['required', 'string', 'min:8', 'max:100'],
+        ], [
+            'new_password.required' => 'Vui lòng nhập mật khẩu mới.',
+            'new_password.min' => 'Mật khẩu người chơi cần ít nhất 8 ký tự.',
+        ]);
+
+        $target->update([
+            'password_hash' => Hash::make($validated['new_password']),
+            'password_encrypted' => Crypt::encryptString($validated['new_password']),
+        ]);
+
+        return redirect()
+            ->route('admin.dashboard')
+            ->with('success', 'Đã đổi mật khẩu cho '.$target->display_name.'.');
+    }
+
+    public function deleteUser(
+        Request $request,
+        User $target,
+        FixedAdminService $fixedAdminService
+    ): RedirectResponse {
+        if (
+            $target->isAdmin()
+            || strtolower($target->username) === $fixedAdminService->fixedAdminUsername()
+            || $target->id === $request->user()->id
+        ) {
+            return redirect()
+                ->route('admin.dashboard')
+                ->withErrors(['admin' => 'Không thể xóa tài khoản quản trị hoặc tài khoản đang đăng nhập.']);
+        }
+
+        $displayName = $target->display_name;
+
+        DB::transaction(function () use ($target, $request): void {
+            RoomPlayer::query()->where('user_id', $target->id)->delete();
+            CoinTransaction::query()->where('user_id', $target->id)->delete();
+            CoinTransaction::query()->where('admin_id', $target->id)->update(['admin_id' => null]);
+            GameHistory::query()->where('winner_id', $target->id)->update(['winner_id' => null]);
+            GameRoom::query()->where('created_by', $target->id)->update(['created_by' => $request->user()->id]);
+            $target->delete();
+        });
+
+        return redirect()
+            ->route('admin.dashboard')
+            ->with('success', 'Đã xóa tài khoản '.$displayName.'.');
+    }
+
     public function adjustUserCoins(Request $request, User $target): RedirectResponse
     {
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'not_in:0'],
+            'operation' => ['nullable', 'in:deposit,withdraw'],
             'reason' => ['nullable', 'string', 'max:255'],
         ], [
-            'amount.required' => 'Vui lòng nhập số xu điều chỉnh.',
-            'amount.integer' => 'Số xu điều chỉnh phải là số nguyên.',
-            'amount.not_in' => 'Số xu điều chỉnh phải khác 0.',
+            'amount.required' => 'Vui lòng nhập số xu.',
+            'amount.integer' => 'Số xu phải là số nguyên.',
+            'amount.not_in' => 'Số xu phải khác 0.',
         ]);
 
-        $amount = (int) $validated['amount'];
-        $reason = trim((string) ($validated['reason'] ?? '')) ?: ($amount > 0 ? 'Admin cộng xu' : 'Admin trừ xu');
+        $rawAmount = (int) $validated['amount'];
+        $operation = $validated['operation'] ?? null;
+
+        if ($operation === 'deposit') {
+            $amount = abs($rawAmount);
+        } elseif ($operation === 'withdraw') {
+            $amount = -abs($rawAmount);
+        } else {
+            $amount = $rawAmount;
+        }
+
+        $reason = trim((string) ($validated['reason'] ?? '')) ?: ($amount > 0 ? 'Admin nạp xu' : 'Admin rút xu');
 
         $error = DB::transaction(function () use ($target, $amount, $reason, $request): ?string {
             $lockedUser = User::query()->whereKey($target->id)->lockForUpdate()->firstOrFail();
             $newBalance = $lockedUser->coins + $amount;
 
             if ($newBalance < 0) {
-                return 'Số dư xu sau điều chỉnh không thể nhỏ hơn 0.';
+                return 'Số dư xu sau khi rút không thể nhỏ hơn 0.';
             }
 
             $lockedUser->update(['coins' => $newBalance]);
@@ -153,9 +242,13 @@ class AdminDashboardController extends Controller
                 ->withErrors(['admin' => $error]);
         }
 
+        $actionText = $amount > 0
+            ? 'Đã nạp '.number_format($amount).' xu cho '.$target->display_name.'.'
+            : 'Đã rút '.number_format(abs($amount)).' xu từ '.$target->display_name.'.';
+
         return redirect()
             ->route('admin.dashboard')
-            ->with('success', 'Đã cập nhật xu cho '.$target->display_name.'.');
+            ->with('success', $actionText);
     }
 
     public function createRoom(Request $request): RedirectResponse
@@ -164,6 +257,7 @@ class AdminDashboardController extends Controller
             'room_name' => ['required', 'string', 'min:2', 'max:80'],
             'max_players' => ['required', 'integer', 'between:2,4'],
             'min_coins' => ['required', 'integer', 'min:0'],
+            'room_password' => ['nullable', 'string', 'max:50'],
         ], [
             'room_name.required' => 'Vui lòng nhập tên phòng.',
             'room_name.min' => 'Tên phòng phải có từ 2 đến 80 ký tự.',
@@ -171,6 +265,8 @@ class AdminDashboardController extends Controller
             'max_players.between' => 'Số người trong phòng phải từ 2 đến 4.',
             'min_coins.min' => 'Mức xu tối thiểu không hợp lệ.',
         ]);
+
+        $rawPassword = trim((string) ($validated['room_password'] ?? ''));
 
         do {
             $roomCode = strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
@@ -180,6 +276,7 @@ class AdminDashboardController extends Controller
             'room_code' => $roomCode,
             'game_type' => 'tien_len',
             'room_name' => trim($validated['room_name']),
+            'password_hash' => $rawPassword !== '' ? Hash::make($rawPassword) : null,
             'min_coins' => (int) $validated['min_coins'],
             'max_players' => (int) $validated['max_players'],
             'status' => 'waiting',
@@ -188,15 +285,36 @@ class AdminDashboardController extends Controller
 
         return redirect()
             ->route('admin.dashboard')
-            ->with('success', 'Đã tạo phòng Tiến lên. Mã phòng: '.$roomCode);
+            ->with('success', 'Đã tạo phòng Cào Tố. Mã phòng: '.$roomCode);
+    }
+
+    public function updatePermissions(
+        Request $request,
+        User $target,
+        FixedAdminService $fixedAdminService
+    ): RedirectResponse {
+        if ($target->isAdmin() || strtolower($target->username) === $fixedAdminService->fixedAdminUsername()) {
+            return redirect()
+                ->route('admin.dashboard')
+                ->withErrors(['admin' => 'Không thể thay đổi phân quyền của tài khoản quản trị cố định.']);
+        }
+
+        $allowed = array_keys(User::ADMIN_PERMISSIONS);
+        $requested = $request->input('permissions', []);
+        if (! is_array($requested)) {
+            $requested = [];
+        }
+
+        $clean = array_values(array_intersect($allowed, array_map('strval', $requested)));
+        $target->update(['permissions' => $clean]);
+
+        return redirect()
+            ->route('admin.dashboard')
+            ->with('success', 'Đã cập nhật phân quyền cho '.$target->display_name.'.');
     }
 
     public function closeRoom(Request $request, GameRoom $room): RedirectResponse
     {
-        if ($room->created_by !== $request->user()->id) {
-            abort(403, 'Bạn không có quyền đóng phòng này.');
-        }
-
         DB::transaction(function () use ($room): void {
             $room->update(['status' => 'finished']);
             RoomPlayer::query()->where('room_id', $room->id)->delete();

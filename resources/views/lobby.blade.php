@@ -7,10 +7,11 @@
     <a class="brand" href="{{ route('lobby') }}"><span>♠</span> CARD<span class="gold">GAME</span></a>
     <div class="user-menu">
         <span>{{ $user->display_name }}</span>
-        <b>🪙 {{ number_format($user->coins) }}</b>
-        @if ($user->isAdmin())
+        <b id="user-coins">🪙 {{ number_format($user->coins) }}</b>
+        @if ($user->hasAnyAdminPermission())
             <a href="{{ route('admin.dashboard') }}">Quản trị</a>
         @endif
+        @include('partials.coin-bell')
         <form method="post" action="{{ route('logout') }}" class="inline-form">
             @csrf
             <button type="submit" class="link-btn">Đăng xuất</button>
@@ -32,7 +33,7 @@
                 <span class="game-tag">PHỔ BIẾN</span>
                 <h2>Cào Tố 3 lá</h2>
                 <p>Game bài 52 lá · 2–4 người · Tố & So nút</p>
-                <a class="btn btn-primary" href="{{ route('cao_to.index') }}">Vào game</a>
+                <a class="btn btn-primary" href="{{ route('cao_to.index', ['random' => 1]) }}">Vào game</a>
             </div>
         </article>
     </section>
@@ -41,7 +42,15 @@
         <div class="alert">{{ $errors->first() }}</div>
     @endif
 
-    <section class="admin-panel">
+    <aside class="admin-menubar" aria-label="Menu sảnh game">
+        <nav class="admin-nav">
+            <button type="button" class="admin-nav-btn lobby-nav-btn active" data-target="all">Tất cả</button>
+            <button type="button" class="admin-nav-btn lobby-nav-btn" data-target="create-room">Tạo phòng Cào Tố mới</button>
+            <button type="button" class="admin-nav-btn lobby-nav-btn" data-target="join-room">Vào phòng Cào Tố bằng mã ({{ $activeRooms->count() }})</button>
+        </nav>
+    </aside>
+
+    <section class="admin-panel" data-lobby-section="create-room">
         <h2>Tạo phòng Cào Tố mới</h2>
         <p class="muted">Bạn có thể tự mở bàn riêng và đặt mật khẩu phòng nếu muốn chơi cùng bạn bè.</p>
         <form method="post" action="{{ route('lobby.rooms.store') }}" class="admin-form">
@@ -66,7 +75,7 @@
         </form>
     </section>
 
-    <section class="room-entry">
+    <section class="room-entry" data-lobby-section="join-room">
         <h2>Vào phòng Cào Tố bằng mã</h2>
         <form method="get" action="{{ route('cao_to.index') }}" class="room-entry-form">
             <input name="code" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="Nhập mã 6 ký tự" required>
@@ -151,6 +160,29 @@ if (clearBtn) {
         searchInput.value = '';
         filterRooms();
     });
+}
+
+const lobbyNavButtons = [...document.querySelectorAll('.lobby-nav-btn')];
+const lobbySections = [...document.querySelectorAll('[data-lobby-section]')];
+const lobbyStorageKey = 'lobby_active_section';
+
+function setLobbySection(target) {
+    lobbyNavButtons.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.target === target);
+    });
+    lobbySections.forEach(section => {
+        section.hidden = target !== 'all' && section.dataset.lobbySection !== target;
+    });
+    sessionStorage.setItem(lobbyStorageKey, target);
+}
+
+lobbyNavButtons.forEach(btn => {
+    btn.addEventListener('click', () => setLobbySection(btn.dataset.target));
+});
+
+const savedLobbyTarget = sessionStorage.getItem(lobbyStorageKey);
+if (savedLobbyTarget && lobbyNavButtons.some(btn => btn.dataset.target === savedLobbyTarget)) {
+    setLobbySection(savedLobbyTarget);
 }
 </script>
 @endpush

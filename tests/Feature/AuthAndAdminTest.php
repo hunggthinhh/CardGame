@@ -78,22 +78,88 @@ class AuthAndAdminTest extends TestCase
 
         $player = User::query()->where('username', 'player_new')->firstOrFail();
         $this->assertSame(50000, $player->coins);
+        $this->assertSame('password123', $player->decryptedPassword());
         $this->assertDatabaseHas(CoinTransaction::class, [
             'user_id' => $player->id,
             'amount' => 50000,
             'balance_after' => 50000,
         ]);
 
+        // Admin changes player password and can view the updated password
+        $this->post("/admin/users/{$player->id}/password", [
+            'new_password' => 'NewPass@999',
+        ])->assertRedirect('/admin');
+        $player->refresh();
+        $this->assertSame('NewPass@999', $player->decryptedPassword());
+        $this->assertTrue(Hash::check('NewPass@999', $player->password_hash));
+
         $this->post("/admin/users/{$player->id}/coins", [
             'amount' => 25000,
+            'operation' => 'deposit',
             'reason' => 'Thưởng sự kiện',
         ])->assertRedirect('/admin');
         $this->assertSame(75000, $player->fresh()->coins);
 
         $this->post("/admin/users/{$player->id}/coins", [
-            'amount' => -100000,
+            'amount' => 5000,
+            'operation' => 'withdraw',
+        ])->assertRedirect('/admin');
+        $this->assertSame(70000, $player->fresh()->coins);
+
+        $this->post("/admin/users/{$player->id}/coins", [
+            'amount' => 25000,
+            'operation' => 'deposit',
+            'reason' => 'Thưởng sự kiện',
+        ])->assertRedirect('/admin');
+        $this->assertSame(95000, $player->fresh()->coins);
+
+        // Admin also receives notification on admin bell
+        $this->actingAs($admin)
+            ->getJson('/notifications/coins')
+            ->assertOk()
+            ->assertJsonPath('unread_count', 4)
+            ->assertJsonPath('items.0.title', 'Đã nạp thành công 25,000 xu cho Người chơi mới');
+
+        $this->actingAs($admin)
+            ->postJson('/notifications/coins/read')
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->getJson('/notifications/coins')
+            ->assertOk()
+            ->assertJsonPath('unread_count', 0);
+
+        // Player receives unread coin notification and can mark it as read
+        $this->actingAs($player)
+            ->getJson('/notifications/coins')
+            ->assertOk()
+            ->assertJsonPath('coins', 95000)
+            ->assertJsonPath('unread_count', 4)
+            ->assertJsonPath('items.0.amount', 25000)
+            ->assertJsonPath('items.0.title', 'Đã nạp thành công 25,000 xu')
+            ->assertJsonPath('items.0.reason', 'Thưởng sự kiện');
+
+        $this->actingAs($player)
+            ->postJson('/notifications/coins/read')
+            ->assertOk();
+
+        $this->actingAs($player)
+            ->getJson('/notifications/coins')
+            ->assertOk()
+            ->assertJsonPath('unread_count', 0);
+
+        $this->actingAs($admin);
+
+        $this->get('/admin')
+            ->assertOk()
+            ->assertSee('Lịch sử nạp / rút xu')
+            ->assertSee('Thưởng sự kiện');
+
+        $this->post("/admin/users/{$player->id}/coins", [
+            'amount' => 200000,
+            'operation' => 'withdraw',
         ])->assertSessionHasErrors('admin');
-        $this->assertSame(75000, $player->fresh()->coins);
+        $this->assertSame(95000, $player->fresh()->coins);
 
         $this->post("/admin/users/{$player->id}/status", ['status' => 'locked'])
             ->assertRedirect('/admin');
@@ -108,11 +174,13 @@ class AuthAndAdminTest extends TestCase
             'room_name' => 'Phòng VIP',
             'max_players' => 4,
             'min_coins' => 1000,
+            'room_password' => 'vip123',
         ])->assertRedirect('/admin');
 
         $room = GameRoom::query()->firstOrFail();
         $this->assertSame('waiting', $room->status);
         $this->assertSame(6, strlen($room->room_code));
+        $this->assertTrue($room->hasPassword());
 
         RoomPlayer::query()->create([
             'room_id' => $room->id,
@@ -123,5 +191,61 @@ class AuthAndAdminTest extends TestCase
         $this->post("/admin/rooms/{$room->id}/close")->assertRedirect('/admin');
         $this->assertSame('finished', $room->fresh()->status);
         $this->assertDatabaseCount('room_players', 0);
+
+        // Admin can delete player account cleanly
+        $this->post("/admin/users/{$player->id}/delete")->assertRedirect('/admin');
+        $this->assertDatabaseMissing('users', ['id' => $player->id]);
+
+        // Cannot delete fixed admin
+        $this->post("/admin/users/{$admin->id}/delete")->assertSessionHasErrors('admin');
+        $this->assertDatabaseHas('users', ['id' => $admin->id]);
+    }
+
+    public function test_admin_can_assign_partial_permissions_to_staff_user(): void
+    {
+        $admin = User::factory()->admin()->create([
+            'username' => 'admin',
+            'password_hash' => Hash::make('Admin@CardGame2026!'),
+        ]);
+        $staff = User::factory()->create([
+            'username' => 'staff_one',
+            'display_name' => 'Quản lý 1',
+        ]);
+
+        // Admin grants only create_room and manage_rooms
+        $this->actingAs($admin)->post("/admin/users/{$staff->id}/permissions", [
+            'permissions' => ['create_room', 'manage_rooms'],
+        ])->assertRedirect('/admin');
+
+        $staff->refresh();
+        $this->assertTrue($staff->hasAnyAdminPermission());
+        $this->assertTrue($staff->hasPermission('create_room'));
+        $this->assertFalse($staff->hasPermission('create_user'));
+
+        // Staff sees allowed tabs in /admin and does not see restricted tabs
+        $response = $this->actingAs($staff)->get('/admin');
+        $response->assertOk();
+        $response->assertSee('Tạo phòng Cào Tố');
+        $response->assertDontSee('Phân quyền quản lý');
+        $response->assertDontSee('Tạo tài khoản cho người chơi');
+
+        // Staff can create room
+        $this->actingAs($staff)->post('/admin/rooms', [
+            'room_name' => 'Phòng Staff',
+            'max_players' => 4,
+            'min_coins' => 0,
+        ])->assertRedirect('/admin');
+
+        // Staff cannot create user or change permissions
+        $this->actingAs($staff)->post('/admin/users', [
+            'username' => 'unauthorized',
+            'display_name' => 'Blocked',
+            'password' => 'password123',
+            'initial_coins' => 1000,
+        ])->assertStatus(403);
+
+        $this->actingAs($staff)->post("/admin/users/{$staff->id}/permissions", [
+            'permissions' => ['create_user'],
+        ])->assertStatus(403);
     }
 }
