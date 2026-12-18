@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CoinTransaction;
 use App\Models\GameHistory;
 use App\Models\GameRoom;
+use App\Models\GameState;
 use App\Models\RoomPlayer;
 use App\Models\User;
 use App\Services\FixedAdminService;
@@ -318,10 +319,40 @@ class AdminDashboardController extends Controller
         DB::transaction(function () use ($room): void {
             $room->update(['status' => 'finished']);
             RoomPlayer::query()->where('room_id', $room->id)->delete();
+            GameState::query()->where('room_id', $room->id)->delete();
         });
 
         return redirect()
             ->route('admin.dashboard')
             ->with('success', 'Đã đóng phòng.');
+    }
+
+    public function reopenRoom(GameRoom $room): RedirectResponse
+    {
+        DB::transaction(function () use ($room): void {
+            RoomPlayer::query()->where('room_id', $room->id)->delete();
+            GameState::query()->where('room_id', $room->id)->delete();
+            $room->update(['status' => 'waiting']);
+        });
+
+        return redirect()
+            ->route('admin.dashboard')
+            ->with('success', 'Đã mở lại phòng '.$room->room_name.'.');
+    }
+
+    public function deleteRoom(GameRoom $room): RedirectResponse
+    {
+        $roomName = $room->room_name;
+
+        DB::transaction(function () use ($room): void {
+            GameHistory::query()->where('room_id', $room->id)->update(['room_id' => null]);
+            RoomPlayer::query()->where('room_id', $room->id)->delete();
+            GameState::query()->where('room_id', $room->id)->delete();
+            $room->delete();
+        });
+
+        return redirect()
+            ->route('admin.dashboard')
+            ->with('success', 'Đã xóa bàn '.$roomName.'.');
     }
 }

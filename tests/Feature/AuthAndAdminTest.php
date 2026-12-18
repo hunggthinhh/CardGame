@@ -248,4 +248,33 @@ class AuthAndAdminTest extends TestCase
             'permissions' => ['create_user'],
         ])->assertStatus(403);
     }
+
+    public function test_closed_default_room_stays_hidden_from_user_lobby_until_reopened(): void
+    {
+        $admin = User::factory()->admin()->create([
+            'username' => 'admin',
+            'password_hash' => Hash::make('Admin@CardGame2026!'),
+        ]);
+        $player = User::factory()->create(['coins' => 50000]);
+
+        // Ensure default tables exist
+        $this->actingAs($player)->get('/lobby')->assertOk()->assertSee('BAN001');
+
+        $ban1 = GameRoom::query()->where('room_code', 'BAN001')->firstOrFail();
+
+        // Admin closes BAN001
+        $this->actingAs($admin)->post("/admin/rooms/{$ban1->id}/close")->assertRedirect('/admin');
+
+        // User lobby must NOT show BAN001 anymore
+        $this->actingAs($player)->get('/lobby')->assertOk()->assertDontSee('BAN001');
+
+        // Admin reopens BAN001 -> shows up in lobby again
+        $this->actingAs($admin)->post("/admin/rooms/{$ban1->id}/reopen")->assertRedirect('/admin');
+        $this->actingAs($player)->get('/lobby')->assertOk()->assertSee('BAN001');
+
+        // Admin deletes BAN001 -> removed from DB and stays gone from lobby
+        $this->actingAs($admin)->post("/admin/rooms/{$ban1->id}/delete")->assertRedirect('/admin');
+        $this->assertDatabaseMissing('game_rooms', ['id' => $ban1->id]);
+        $this->actingAs($player)->get('/lobby')->assertOk()->assertDontSee('BAN001');
+    }
 }

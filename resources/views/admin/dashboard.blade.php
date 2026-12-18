@@ -176,6 +176,13 @@
                 @if ($coinTransactions->isEmpty())
                     <p class="muted">Chưa có giao dịch nạp / rút xu nào.</p>
                 @else
+                    <form id="coin-filter-form" class="coin-filter-form">
+                        <input id="coin-filter-player" type="text" placeholder="Tên hoặc tài khoản người chơi...">
+                        <input id="coin-filter-admin" type="text" placeholder="Người thực hiện...">
+                        <input id="coin-filter-date" type="date" aria-label="Ngày giao dịch" title="Chọn ngày">
+                        <button class="btn btn-primary" type="submit">Lọc</button>
+                        <button id="coin-filter-clear" class="table-btn" type="button" hidden>Xóa lọc</button>
+                    </form>
                     <div class="table-wrap">
                         <table class="admin-table">
                             <thead>
@@ -189,9 +196,18 @@
                                 <th>Thời gian</th>
                             </tr>
                             </thead>
-                            <tbody>
+                            <tbody id="coin-history-body">
                             @foreach ($coinTransactions as $tx)
-                                <tr>
+                                @php
+                                    $playerSearch = $tx->user ? mb_strtolower($tx->user->display_name.' '.$tx->user->username) : '';
+                                    $adminSearch = $tx->admin ? mb_strtolower($tx->admin->display_name.' '.$tx->admin->username) : '';
+                                    $txDate = $tx->created_at?->format('Y-m-d') ?? '';
+                                @endphp
+                                <tr
+                                    data-player="{{ $playerSearch }}"
+                                    data-admin="{{ $adminSearch }}"
+                                    data-date="{{ $txDate }}"
+                                >
                                     <td>{{ $tx->user ? $tx->user->display_name.' ('.$tx->user->username.')' : '—' }}</td>
                                     <td>
                                         <span class="status {{ $tx->amount > 0 ? 'active' : 'locked' }}">
@@ -208,6 +224,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <p id="coin-filter-empty" class="muted" hidden style="margin-top: 10px;">Không có giao dịch nạp / rút phù hợp.</p>
                 @endif
             </section>
         @endif
@@ -266,19 +283,29 @@
                                         {{ $room->status === 'waiting' ? 'Đang chờ' : ($room->status === 'playing' ? 'Đang chơi' : 'Đã đóng') }}
                                     </td>
                                     <td>
-                                        @if ($room->status !== 'finished')
-                                            <form method="post" action="{{ route('admin.rooms.close', $room) }}" class="inline-form">
+                                        <div class="coin-adjust-form">
+                                            @if ($room->status !== 'finished')
+                                                <form method="post" action="{{ route('admin.rooms.close', $room) }}" class="inline-form">
+                                                    @csrf
+                                                    <button class="table-btn danger" type="submit">Đóng phòng</button>
+                                                </form>
+                                            @else
+                                                <form method="post" action="{{ route('admin.rooms.reopen', $room) }}" class="inline-form">
+                                                    @csrf
+                                                    <button class="table-btn deposit" type="submit">Mở lại</button>
+                                                </form>
+                                            @endif
+                                            <form method="post" action="{{ route('admin.rooms.delete', $room) }}" class="inline-form" onsubmit="return confirm('Bạn chắc chắn muốn xóa {{ $room->room_name }} ({{ $room->room_code }})?')">
                                                 @csrf
-                                                <button class="table-btn danger" type="submit">Đóng phòng</button>
+                                                <button class="table-btn danger" type="submit">Xóa</button>
                                             </form>
-                                        @endif
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
                             </tbody>
                         </table>
                     </div>
-                    <p id="player-search-empty" class="muted" hidden style="margin-top: 10px;">Không tìm thấy người chơi phù hợp.</p>
                 @endif
             </section>
         @endif
@@ -311,7 +338,6 @@
                             </tbody>
                         </table>
                     </div>
-                    <p id="player-search-empty" class="muted" hidden style="margin-top: 10px;">Không tìm thấy người chơi phù hợp.</p>
                 @endif
             </section>
         @endif
@@ -351,7 +377,7 @@
                                                 <option value="admin" @selected($preset === 'admin')>Admin (Quản lý)</option>
                                                 <option value="custom" @selected($preset === 'custom')>Tùy chỉnh quyền</option>
                                             </select>
-                                            <div class="perm-grid" id="{{ $formId }}-grid" @if ($preset !== 'custom') hidden @endif>
+                                            <div class="perm-grid" id="{{ $formId }}-grid" {{ $preset !== 'custom' ? 'hidden' : '' }}>
                                                 @foreach ($permissionLabels as $permKey => $permLabel)
                                                     <label class="perm-check">
                                                         <input
@@ -467,6 +493,7 @@ document.querySelectorAll('.perm-role-select').forEach(select => {
         }
     });
 });
+
 document.querySelectorAll('.pw-toggle-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const mask = btn.previousElementSibling;
@@ -477,5 +504,66 @@ document.querySelectorAll('.pw-toggle-btn').forEach(btn => {
         btn.dataset.shown = shown ? '0' : '1';
     });
 });
+
+const coinFilterForm = document.getElementById('coin-filter-form');
+const coinFilterPlayer = document.getElementById('coin-filter-player');
+const coinFilterAdmin = document.getElementById('coin-filter-admin');
+const coinFilterDate = document.getElementById('coin-filter-date');
+const coinFilterClear = document.getElementById('coin-filter-clear');
+const coinFilterEmpty = document.getElementById('coin-filter-empty');
+const coinRows = [...document.querySelectorAll('#coin-history-body tr[data-date]')];
+
+function filterCoinTransactions() {
+    const playerKw = (coinFilterPlayer?.value || '').trim().toLowerCase();
+    const adminKw = (coinFilterAdmin?.value || '').trim().toLowerCase();
+    const selectedDate = coinFilterDate?.value || '';
+    let visibleCount = 0;
+
+    coinRows.forEach(row => {
+        const rowPlayer = row.dataset.player || '';
+        const rowAdmin = row.dataset.admin || '';
+        const rowDate = row.dataset.date || '';
+
+        const matchPlayer = playerKw === '' || rowPlayer.includes(playerKw);
+        const matchAdmin = adminKw === '' || rowAdmin.includes(adminKw);
+        const matchDate = selectedDate === '' || rowDate === selectedDate;
+
+        const matched = matchPlayer && matchAdmin && matchDate;
+        row.hidden = !matched;
+        if (matched) visibleCount++;
+    });
+
+    if (coinFilterEmpty) {
+        coinFilterEmpty.hidden = visibleCount > 0;
+    }
+    if (coinFilterClear) {
+        const hasFilter = playerKw !== '' || adminKw !== '' || selectedDate !== '';
+        coinFilterClear.hidden = !hasFilter;
+    }
+}
+
+if (coinFilterForm) {
+    coinFilterForm.addEventListener('submit', event => {
+        event.preventDefault();
+        filterCoinTransactions();
+    });
+}
+
+[coinFilterPlayer, coinFilterAdmin].forEach(input => {
+    if (input) input.addEventListener('input', filterCoinTransactions);
+});
+
+if (coinFilterDate) {
+    coinFilterDate.addEventListener('change', filterCoinTransactions);
+}
+
+if (coinFilterClear) {
+    coinFilterClear.addEventListener('click', () => {
+        coinFilterPlayer.value = '';
+        coinFilterAdmin.value = '';
+        coinFilterDate.value = '';
+        filterCoinTransactions();
+    });
+}
 </script>
 @endpush

@@ -68,5 +68,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/rooms/{room}/close', [AdminDashboardController::class, 'closeRoom'])
             ->middleware('admin:manage_rooms')
             ->name('rooms.close');
+        Route::post('/rooms/{room}/reopen', [AdminDashboardController::class, 'reopenRoom'])
+            ->middleware('admin:manage_rooms')
+            ->name('rooms.reopen');
+        Route::post('/rooms/{room}/delete', [AdminDashboardController::class, 'deleteRoom'])
+            ->middleware('admin:manage_rooms')
+            ->name('rooms.delete');
     });
 });

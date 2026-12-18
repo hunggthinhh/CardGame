@@ -61,3 +61,6 @@
 .coin-toast.plus{border-color:#26735a;background:#173d32;color:#c9ffe9}
 .coin-toast.minus{border-color:#7d2438;background:#51202b;color:#ffd7df}
 .coin-toast[hidden]{display:none}
+.coin-filter-form{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+.coin-filter-form input{padding:10px 12px;border:1px solid #554351;border-radius:9px;background:#110e14;color:white;font-size:13px}
+.coin-filter-form input[type="text"]{min-width:210px;flex:1 1 210px}
