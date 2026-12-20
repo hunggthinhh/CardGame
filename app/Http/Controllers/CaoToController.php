@@ -40,8 +40,28 @@ class CaoToController extends Controller
         }
 
         $players = $room
-            ? $room->roomPlayers()->with('user:id,username,display_name')->get()
+            ? $room->roomPlayers()->with('user:id,username,display_name')->orderBy('seat_no')->get()
             : collect();
+
+        if ($room) {
+            $viewerIndex = $players->search(
+                fn ($membership) => (int) $membership->user_id === (int) $user->id
+            );
+            if ($viewerIndex !== false) {
+                $players = $players->slice($viewerIndex)
+                    ->concat($players->take($viewerIndex))
+                    ->values();
+            }
+        }
+
+        $positionLayouts = [
+            2 => ['seat-bottom', 'seat-top'],
+            3 => ['seat-bottom', 'seat-top-left', 'seat-top-right'],
+            4 => ['seat-bottom', 'seat-left', 'seat-top', 'seat-right'],
+            5 => ['seat-bottom', 'seat-top-left', 'seat-bottom-left', 'seat-top-right', 'seat-bottom-right'],
+            6 => ['seat-bottom', 'seat-top-left', 'seat-bottom-left', 'seat-top', 'seat-bottom-right', 'seat-top-right'],
+        ];
+        $layoutSize = max(2, min(6, $players->count()));
 
         return view('games.cao_to.index', [
             'user' => $user,
@@ -50,7 +70,7 @@ class CaoToController extends Controller
             'error' => $error,
             'needsPassword' => $needsPassword,
             'pendingRoomCode' => $pendingRoomCode,
-            'positionNames' => ['seat-bottom', 'seat-left', 'seat-top', 'seat-right'],
+            'positionNames' => $positionLayouts[$layoutSize],
         ]);
     }
 
@@ -77,7 +97,7 @@ class CaoToController extends Controller
     public function action(GameRoom $room, Request $request, CaoToRoomService $roomService): JsonResponse
     {
         $action = (string) $request->input('action', '');
-        if (! in_array($action, ['call', 'raise', 'fold', 'restart'], true)) {
+        if (! in_array($action, ['call', 'raise', 'fold', 'all_in', 'restart'], true)) {
             return response()
                 ->json(['error' => 'Yêu cầu không hợp lệ'], 400)
                 ->header('Cache-Control', 'no-store');

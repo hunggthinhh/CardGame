@@ -36,15 +36,10 @@ class CaoToRoomService
             ->values();
 
         if ($candidates->isEmpty()) {
-            return [
-                'room' => null,
-                'error' => 'Hiện chưa có phòng trống phù hợp với số xu của bạn.',
-            ];
+            return ['room' => null, 'error' => 'Hiện chưa có phòng trống phù hợp với số xu của bạn.'];
         }
 
-        $chosen = $candidates->random();
-
-        return $this->joinByCode($user, $chosen->room_code);
+        return $this->joinByCode($user, $candidates->random()->room_code);
     }
 
     /**
@@ -61,17 +56,12 @@ class CaoToRoomService
         if (! $room) {
             return ['room' => null, 'error' => 'Mã phòng không đúng.'];
         }
-
         if ($user->coins < $room->min_coins) {
             return ['room' => null, 'error' => 'Bạn không đủ xu tối thiểu để vào phòng này.'];
         }
 
         return DB::transaction(function () use ($user, $room, $roomPassword): array {
-            $lockedRoom = GameRoom::query()
-                ->whereKey($room->id)
-                ->lockForUpdate()
-                ->first();
-
+            $lockedRoom = GameRoom::query()->whereKey($room->id)->lockForUpdate()->first();
             $membership = RoomPlayer::query()
                 ->where('user_id', $user->id)
                 ->lockForUpdate()
@@ -80,7 +70,6 @@ class CaoToRoomService
             if ($membership && $membership->room_id === $room->id) {
                 return ['room' => $lockedRoom, 'error' => null];
             }
-
             if ($lockedRoom && $lockedRoom->hasPassword()) {
                 $password = (string) ($roomPassword ?? '');
                 if ($password === '' || ! Hash::check($password, (string) $lockedRoom->password_hash)) {
@@ -94,7 +83,6 @@ class CaoToRoomService
                     ];
                 }
             }
-
             if (! $lockedRoom || $lockedRoom->status !== 'waiting') {
                 return [
                     'room' => null,
@@ -106,10 +94,7 @@ class CaoToRoomService
                 $membership->delete();
             }
 
-            $playerCount = RoomPlayer::query()
-                ->where('room_id', $lockedRoom->id)
-                ->count();
-
+            $playerCount = RoomPlayer::query()->where('room_id', $lockedRoom->id)->count();
             if ($playerCount >= $lockedRoom->max_players) {
                 return ['room' => null, 'error' => 'Phòng đã đủ người.'];
             }
@@ -120,7 +105,6 @@ class CaoToRoomService
                 ->pluck('seat_no')
                 ->map(fn ($seat): int => (int) $seat)
                 ->all();
-
             $seatNo = 0;
             while (in_array($seatNo, $usedSeats, true)) {
                 $seatNo++;
@@ -150,10 +134,42 @@ class CaoToRoomService
 
     public function leaveRoom(User $user, int $roomId): void
     {
-        RoomPlayer::query()
-            ->where('room_id', $roomId)
-            ->where('user_id', $user->id)
-            ->delete();
+        DB::transaction(function () use ($user, $roomId): void {
+            $room = GameRoom::query()->whereKey($roomId)->lockForUpdate()->first();
+            if (! $room) {
+                return;
+            }
+
+            $membership = RoomPlayer::query()
+                ->where('room_id', $roomId)
+                ->where('user_id', $user->id)
+                ->first();
+            if (! $membership) {
+                return;
+            }
+
+            $stateModel = GameState::query()->where('room_id', $roomId)->lockForUpdate()->first();
+            if ($stateModel && $stateModel->state_json['status'] === 'playing') {
+                $state = $stateModel->state_json;
+                $playerIndex = $this->engine->findPlayerIndex($state['players'], $user->id);
+                if ($playerIndex !== null && ! $state['players'][$playerIndex]['folded']) {
+                    $wasTurn = (int) $state['turn_user_id'] === $user->id;
+                    $state['players'][$playerIndex]['folded'] = true;
+                    $state['players'][$playerIndex]['acted'] = true;
+                    $state['message'] = $state['players'][$playerIndex]['display_name'].' đã rời bàn và úp bài.';
+                    $activeCount = count(array_filter(
+                        $state['players'],
+                        static fn (array $player): bool => ! $player['folded']
+                    ));
+                    if ($wasTurn || $activeCount <= 1) {
+                        $this->resolveTurnOrShowdown($state, $playerIndex, $room);
+                    }
+                    $stateModel->update(['state_json' => $state]);
+                }
+            }
+
+            $membership->delete();
+        });
     }
 
     /**
@@ -165,25 +181,14 @@ class CaoToRoomService
             ->where('room_id', $room->id)
             ->where('user_id', $user->id)
             ->exists();
-
         if (! $isMember) {
-            return [
-                'statusCode' => 403,
-                'payload' => ['error' => 'Bạn không ở trong phòng này'],
-            ];
+            return ['statusCode' => 403, 'payload' => ['error' => 'Bạn không ở trong phòng này']];
         }
 
         return DB::transaction(function () use ($room, $user): array {
-            $lockedRoom = GameRoom::query()
-                ->whereKey($room->id)
-                ->lockForUpdate()
-                ->first();
-
+            $lockedRoom = GameRoom::query()->whereKey($room->id)->lockForUpdate()->first();
             if (! $lockedRoom) {
-                return [
-                    'statusCode' => 404,
-                    'payload' => ['error' => 'Không tìm thấy phòng'],
-                ];
+                return ['statusCode' => 404, 'payload' => ['error' => 'Không tìm thấy phòng']];
             }
 
             $gameState = GameState::query()
@@ -193,40 +198,34 @@ class CaoToRoomService
 
             if (! $gameState && $lockedRoom->status === 'waiting') {
                 $players = $this->loadSeatPlayers($lockedRoom->id);
-
-                if (count($players) >= 2) {
-                    $ante = $this->roomAnte($lockedRoom);
-                    $this->deductAnteFromPlayers($players, $ante, $lockedRoom);
-                    $state = $this->engine->newState($players, $ante);
-                    $gameState = GameState::query()->create([
-                        'room_id' => $lockedRoom->id,
-                        'state_json' => $state,
-                    ]);
-                    $lockedRoom->update(['status' => 'playing']);
-                } else {
+                if (count($players) < 2) {
                     return [
                         'statusCode' => 200,
-                        'payload' => [
-                            'room' => $this->serializeRoom($lockedRoom),
-                            'status' => 'waiting',
-                            'ante' => $this->roomAnte($lockedRoom),
-                            'pot' => 0,
-                            'current_bet' => $this->roomAnte($lockedRoom),
-                            'players' => array_map(static fn (array $player): array => [
-                                'id' => (int) $player['id'],
-                                'username' => $player['username'],
-                                'display_name' => $player['display_name'],
-                                'seat_no' => (int) $player['seat_no'],
-                                'card_count' => 0,
-                                'hand' => null,
-                                'hand_label' => null,
-                                'bet' => 0,
-                                'folded' => false,
-                            ], $players),
-                            'current_user_id' => $user->id,
-                            'my_coins' => (int) (User::query()->whereKey($user->id)->value('coins') ?? $user->coins),
-                        ],
+                        'payload' => $this->waitingState($lockedRoom, $players, $user),
                     ];
+                }
+
+                $ante = $this->roomAnte($lockedRoom);
+                if ($shortPlayer = $this->playerShortOnAnte($players, $ante)) {
+                    $waiting = $this->waitingState($lockedRoom, $players, $user);
+                    $waiting['message'] = $shortPlayer['display_name'].' chưa đủ xu để góp tiền sàn.';
+
+                    return ['statusCode' => 200, 'payload' => $waiting];
+                }
+
+                $this->deductAnteFromPlayers($players, $ante, $lockedRoom);
+                $state = $this->engine->newState($players, $ante, $lockedRoom->suit_order ?: 'DHCS');
+                if ($state['turn_user_id'] === null) {
+                    $this->resolveTurnOrShowdown($state, 0, $lockedRoom);
+                }
+                $gameState = GameState::query()->create([
+                    'room_id' => $lockedRoom->id,
+                    'state_json' => $state,
+                ]);
+                if ($state['status'] === 'playing') {
+                    $lockedRoom->update(['status' => 'playing']);
+                } else {
+                    $lockedRoom->update(['status' => 'finished']);
                 }
             } elseif (! $gameState && $lockedRoom->status === 'playing') {
                 $players = $this->loadSeatPlayers($lockedRoom->id);
@@ -236,19 +235,21 @@ class CaoToRoomService
                         'payload' => ['error' => 'Chưa đủ người để bắt đầu ván chơi'],
                     ];
                 }
-
                 $ante = $this->roomAnte($lockedRoom);
+                if ($shortPlayer = $this->playerShortOnAnte($players, $ante)) {
+                    return [
+                        'statusCode' => 409,
+                        'payload' => ['error' => $shortPlayer['display_name'].' chưa đủ xu tiền sàn.'],
+                    ];
+                }
                 $this->deductAnteFromPlayers($players, $ante, $lockedRoom);
-                $state = $this->engine->newState($players, $ante);
+                $state = $this->engine->newState($players, $ante, $lockedRoom->suit_order ?: 'DHCS');
                 $gameState = GameState::query()->create([
                     'room_id' => $lockedRoom->id,
                     'state_json' => $state,
                 ]);
             } elseif (! $gameState) {
-                return [
-                    'statusCode' => 409,
-                    'payload' => ['error' => 'Phòng chơi đã kết thúc'],
-                ];
+                return ['statusCode' => 409, 'payload' => ['error' => 'Phòng chơi đã kết thúc']];
             }
 
             $state = $gameState->state_json;
@@ -260,10 +261,7 @@ class CaoToRoomService
                 'payload' => array_merge(
                     ['room' => $this->serializeRoom($lockedRoom)],
                     $publicState,
-                    [
-                        'current_user_id' => $user->id,
-                        'my_coins' => $freshCoins,
-                    ]
+                    ['current_user_id' => $user->id, 'my_coins' => $freshCoins]
                 ),
             ];
         });
@@ -275,28 +273,19 @@ class CaoToRoomService
     public function performAction(GameRoom $room, User $user, string $action, int $raiseAmount = 0): array
     {
         return DB::transaction(function () use ($room, $user, $action, $raiseAmount): array {
-            $lockedRoom = GameRoom::query()
-                ->whereKey($room->id)
-                ->lockForUpdate()
-                ->first();
-
+            $lockedRoom = GameRoom::query()->whereKey($room->id)->lockForUpdate()->first();
             $isMember = RoomPlayer::query()
                 ->where('room_id', $room->id)
                 ->where('user_id', $user->id)
                 ->exists();
-
             if (! $lockedRoom || ! $isMember) {
-                return [
-                    'statusCode' => 403,
-                    'payload' => ['error' => 'Bạn không thuộc phòng chơi này'],
-                ];
+                return ['statusCode' => 403, 'payload' => ['error' => 'Bạn không thuộc phòng chơi này']];
             }
 
             $gameState = GameState::query()
                 ->where('room_id', $lockedRoom->id)
                 ->lockForUpdate()
                 ->first();
-
             if (! $gameState) {
                 return [
                     'statusCode' => 409,
@@ -305,98 +294,100 @@ class CaoToRoomService
             }
 
             $state = $gameState->state_json;
-
             if ($action === 'restart') {
                 if ($state['status'] !== 'finished') {
+                    return ['statusCode' => 409, 'payload' => ['error' => 'Ván chơi hiện tại chưa kết thúc']];
+                }
+                $players = $this->loadSeatPlayers($lockedRoom->id);
+                $ante = $this->roomAnte($lockedRoom);
+                if (count($players) < 2) {
+                    return ['statusCode' => 409, 'payload' => ['error' => 'Cần ít nhất 2 người để chơi ván mới']];
+                }
+                if ($shortPlayer = $this->playerShortOnAnte($players, $ante)) {
                     return [
-                        'statusCode' => 409,
-                        'payload' => ['error' => 'Ván chơi hiện tại chưa kết thúc'],
+                        'statusCode' => 422,
+                        'payload' => ['error' => $shortPlayer['display_name'].' chưa đủ xu để góp tiền sàn.'],
                     ];
                 }
 
-                $ante = $this->roomAnte($lockedRoom);
-                $this->deductAnteFromPlayers($state['players'], $ante, $lockedRoom);
-                $state = $this->engine->newState($state['players'], $ante);
+                $this->deductAnteFromPlayers($players, $ante, $lockedRoom);
+                $state = $this->engine->newState($players, $ante, $lockedRoom->suit_order ?: 'DHCS');
                 $lockedRoom->update(['status' => 'playing']);
+                if ($state['turn_user_id'] === null) {
+                    $this->resolveTurnOrShowdown($state, 0, $lockedRoom);
+                }
             } else {
                 if ($state['status'] !== 'playing') {
-                    return [
-                        'statusCode' => 409,
-                        'payload' => ['error' => 'Ván chơi đã kết thúc'],
-                    ];
+                    return ['statusCode' => 409, 'payload' => ['error' => 'Ván chơi đã kết thúc']];
                 }
-
                 if ((int) $state['turn_user_id'] !== $user->id) {
-                    return [
-                        'statusCode' => 409,
-                        'payload' => ['error' => 'Chưa đến lượt của bạn'],
-                    ];
+                    return ['statusCode' => 409, 'payload' => ['error' => 'Chưa đến lượt của bạn']];
                 }
 
                 $playerIndex = $this->engine->findPlayerIndex($state['players'], $user->id);
-                if ($playerIndex === null || $state['players'][$playerIndex]['folded']) {
-                    return [
-                        'statusCode' => 403,
-                        'payload' => ['error' => 'Bạn không thể thao tác trong ván này'],
-                    ];
+                if ($playerIndex === null || $state['players'][$playerIndex]['folded'] || $state['players'][$playerIndex]['all_in']) {
+                    return ['statusCode' => 403, 'payload' => ['error' => 'Bạn không thể thao tác trong ván này']];
                 }
+
+                $player = &$state['players'][$playerIndex];
+                $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                $toCall = max(0, (int) $state['current_bet'] - (int) $player['bet']);
 
                 if ($action === 'call') {
-                    $delta = max(0, (int) $state['current_bet'] - (int) $state['players'][$playerIndex]['bet']);
-                    if ($delta > 0) {
-                        $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-                        if ($lockedUser->coins < $delta) {
-                            return [
-                                'statusCode' => 422,
-                                'payload' => ['error' => 'Bạn không đủ xu để theo cược'],
-                            ];
-                        }
-                        $this->adjustCoins($lockedUser, -$delta, 'Theo cược Cào Tố phòng '.$lockedRoom->room_code);
-                        $state['players'][$playerIndex]['bet'] += $delta;
-                        $state['pot'] += $delta;
-                    }
-                    $state['players'][$playerIndex]['acted'] = true;
-                    $state['message'] = $state['players'][$playerIndex]['display_name'].' đã theo bài.';
-                } elseif ($action === 'raise') {
-                    $raise = $raiseAmount > 0 ? $raiseAmount : (int) $state['ante'];
-                    $delta = max(0, (int) $state['current_bet'] - (int) $state['players'][$playerIndex]['bet']) + $raise;
-                    $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-                    if ($lockedUser->coins < $delta) {
+                    if ($lockedUser->coins < $toCall) {
                         return [
                             'statusCode' => 422,
-                            'payload' => ['error' => 'Bạn không đủ xu để tố thêm'],
+                            'payload' => ['error' => 'Bạn không đủ xu để theo. Hãy chọn Tất tay hoặc Úp bài.'],
                         ];
                     }
-
-                    $this->adjustCoins($lockedUser, -$delta, 'Tố Cào Tố phòng '.$lockedRoom->room_code);
-                    $state['current_bet'] += $raise;
-                    $state['players'][$playerIndex]['bet'] += $delta;
-                    $state['pot'] += $delta;
-
-                    foreach ($state['players'] as $idx => &$p) {
-                        $p['acted'] = ($idx === $playerIndex);
+                    $this->contribute($lockedUser, $state, $player, $toCall, 'Theo cược');
+                    $player['acted'] = true;
+                    $state['message'] = $player['display_name'].($toCall > 0
+                        ? ' đã theo '.number_format($toCall).' xu.'
+                        : ' đã xem.');
+                } elseif ($action === 'raise') {
+                    $minimumRaise = (int) $state['ante'];
+                    if ($raiseAmount < $minimumRaise) {
+                        return [
+                            'statusCode' => 422,
+                            'payload' => ['error' => 'Mức tố thêm tối thiểu bằng tiền sàn '.number_format($minimumRaise).' xu.'],
+                        ];
                     }
-                    unset($p);
-
-                    $state['message'] = $state['players'][$playerIndex]['display_name'].' đã tố thêm '.number_format($raise).' xu!';
+                    $contribution = $toCall + $raiseAmount;
+                    if ($lockedUser->coins < $contribution) {
+                        return ['statusCode' => 422, 'payload' => ['error' => 'Bạn không đủ xu để tố mức này.']];
+                    }
+                    $this->contribute($lockedUser, $state, $player, $contribution, 'Tố thêm');
+                    $state['current_bet'] = (int) $player['bet'];
+                    $this->reopenActionForPlayers($state, $user->id);
+                    $state['message'] = $player['display_name'].' đã tố thêm '.number_format($raiseAmount).' xu.';
+                } elseif ($action === 'all_in') {
+                    $allInAmount = (int) $lockedUser->coins;
+                    if ($allInAmount < 1) {
+                        return ['statusCode' => 422, 'payload' => ['error' => 'Bạn không còn xu để tất tay.']];
+                    }
+                    $this->contribute($lockedUser, $state, $player, $allInAmount, 'Tất tay');
+                    $player['all_in'] = true;
+                    $player['acted'] = true;
+                    if ((int) $player['bet'] > (int) $state['current_bet']) {
+                        $state['current_bet'] = (int) $player['bet'];
+                        $this->reopenActionForPlayers($state, $user->id);
+                        $player['all_in'] = true;
+                    }
+                    $state['message'] = $player['display_name'].' đã TẤT TAY '.number_format($allInAmount).' xu!';
                 } else {
-                    $state['players'][$playerIndex]['folded'] = true;
-                    $state['players'][$playerIndex]['acted'] = true;
-                    $state['message'] = $state['players'][$playerIndex]['display_name'].' đã úp bài.';
+                    $player['folded'] = true;
+                    $player['acted'] = true;
+                    $state['message'] = $player['display_name'].' đã úp bài.';
                 }
+                unset($player);
 
                 $this->resolveTurnOrShowdown($state, $playerIndex, $lockedRoom);
             }
 
             $gameState->update(['state_json' => $state]);
 
-            return [
-                'statusCode' => 200,
-                'payload' => [
-                    'ok' => true,
-                    'message' => $state['message'],
-                ],
-            ];
+            return ['statusCode' => 200, 'payload' => ['ok' => true, 'message' => $state['message']]];
         });
     }
 
@@ -407,68 +398,159 @@ class CaoToRoomService
     {
         $activePlayers = array_values(array_filter(
             $state['players'],
-            static fn (array $p): bool => ! $p['folded']
+            static fn (array $player): bool => ! $player['folded']
         ));
 
         if (count($activePlayers) === 1) {
             $winner = $activePlayers[0];
-            $this->finishRound($state, $winner, $room, $winner['display_name'].' thắng '.number_format((int) $state['pot']).' xu vì đối thủ đã úp bài!');
+            $this->finishRound(
+                $state,
+                [(int) $winner['id'] => (int) $state['pot']],
+                (int) $winner['id'],
+                false,
+                $room,
+                $winner['display_name'].' thắng quỹ '.number_format((int) $state['pot']).' xu vì các đối thủ đã úp bài.'
+            );
 
             return;
         }
 
         $allSettled = true;
-        foreach ($activePlayers as $p) {
-            if (! $p['acted'] || (int) $p['bet'] !== (int) $state['current_bet']) {
+        foreach ($activePlayers as $player) {
+            if (! $player['all_in']
+                && (! $player['acted'] || (int) $player['bet'] < (int) $state['current_bet'])) {
                 $allSettled = false;
                 break;
             }
         }
 
         if ($allSettled) {
-            $winner = $activePlayers[0];
-            foreach ($activePlayers as $candidate) {
-                if ($this->engine->compareHands($candidate['evaluation'], $winner['evaluation']) > 0) {
-                    $winner = $candidate;
-                }
-            }
-
-            $label = $winner['evaluation']['label'] ?? '';
-            $this->finishRound(
-                $state,
-                $winner,
-                $room,
-                $winner['display_name'].' thắng '.number_format((int) $state['pot']).' xu với '.$label.'!'
-            );
+            $this->settleShowdown($state, $room);
 
             return;
         }
 
-        $nextIndex = $this->engine->nextActivePlayerIndex($state, $playerIndex);
-        $state['turn_user_id'] = $nextIndex === null ? null : (int) $state['players'][$nextIndex]['id'];
+        $state['turn_user_id'] = $this->engine->nextPlayerNeedingAction($state, $playerIndex) !== null
+            ? (int) $state['players'][$this->engine->nextPlayerNeedingAction($state, $playerIndex)]['id']
+            : null;
+        if ($state['turn_user_id'] === null) {
+            $this->settleShowdown($state, $room);
+        }
     }
 
     /**
      * @param  array<string, mixed>  $state
-     * @param  array<string, mixed>  $winner
      */
-    private function finishRound(array &$state, array $winner, GameRoom $room, string $message): void
+    private function settleShowdown(array &$state, GameRoom $room): void
     {
-        $winnerId = (int) $winner['id'];
-        $pot = (int) $state['pot'];
+        $payouts = [];
+        $refunds = [];
+        $primaryWinnerId = null;
+        foreach ($this->engine->sidePots($state) as $pot) {
+            $eligible = array_values(array_filter(
+                $state['players'],
+                static fn (array $player): bool => in_array((int) $player['id'], $pot['eligible_user_ids'], true)
+            ));
 
-        if ($pot > 0) {
-            $winnerUser = User::query()->whereKey($winnerId)->lockForUpdate()->first();
-            if ($winnerUser) {
-                $this->adjustCoins($winnerUser, $pot, 'Thắng ván Cào Tố phòng '.$room->room_code);
+            if ($eligible === []) {
+                $contributors = $pot['contributor_user_ids'];
+                $share = intdiv($pot['amount'], count($contributors));
+                foreach ($contributors as $userId) {
+                    $refunds[$userId] = ($refunds[$userId] ?? 0) + $share;
+                }
+                continue;
             }
+
+            $winners = [$eligible[0]];
+            foreach (array_slice($eligible, 1) as $candidate) {
+                $comparison = $this->engine->compareHands($candidate['evaluation'], $winners[0]['evaluation']);
+                if ($comparison > 0) {
+                    $winners = [$candidate];
+                } elseif ($comparison === 0) {
+                    $winners[] = $candidate;
+                }
+            }
+            usort($winners, static fn (array $left, array $right): int => $left['seat_no'] <=> $right['seat_no']);
+
+            $share = intdiv($pot['amount'], count($winners));
+            $remainder = $pot['amount'] % count($winners);
+            foreach ($winners as $index => $winner) {
+                $id = (int) $winner['id'];
+                $payouts[$id] = ($payouts[$id] ?? 0) + $share + ($index < $remainder ? 1 : 0);
+                $primaryWinnerId ??= $id;
+            }
+        }
+
+        if ($payouts === [] && $refunds === []) {
+            return;
+        }
+
+        foreach ($refunds as $userId => $amount) {
+            $player = User::query()->whereKey($userId)->lockForUpdate()->first();
+            if ($player) {
+                $this->adjustCoins($player, $amount, 'Hoàn cược không có đối thủ tại phòng '.$room->room_code);
+            }
+            foreach ($state['players'] as &$statePlayer) {
+                if ((int) $statePlayer['id'] === (int) $userId) {
+                    $statePlayer['stack'] = (int) ($statePlayer['stack'] ?? 0) + $amount;
+                    break;
+                }
+            }
+            unset($statePlayer);
+        }
+        $state['pot'] = max(0, (int) $state['pot'] - array_sum($refunds));
+
+        $winnerIds = array_map('intval', array_keys($payouts));
+        $winnerNames = collect($state['players'])
+            ->filter(static fn (array $player): bool => in_array((int) $player['id'], $winnerIds, true))
+            ->pluck('display_name')
+            ->implode(', ');
+        $this->finishRound(
+            $state,
+            $payouts,
+            (int) ($primaryWinnerId ?? $winnerIds[0]),
+            true,
+            $room,
+            'Hạ bài: '.$winnerNames.' thắng tổng '.number_format(array_sum($payouts)).' xu.'
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @param  array<int, int>  $payouts
+     */
+    private function finishRound(
+        array &$state,
+        array $payouts,
+        int $winnerId,
+        bool $showdown,
+        GameRoom $room,
+        string $message
+    ): void {
+        foreach ($payouts as $userId => $amount) {
+            if ($amount < 1) {
+                continue;
+            }
+            $winner = User::query()->whereKey($userId)->lockForUpdate()->first();
+            if ($winner) {
+                $this->adjustCoins($winner, $amount, 'Nhận quỹ Cào Tố phòng '.$room->room_code);
+            }
+            foreach ($state['players'] as &$player) {
+                if ((int) $player['id'] === (int) $userId) {
+                    $player['stack'] = (int) ($player['stack'] ?? 0) + $amount;
+                    break;
+                }
+            }
+            unset($player);
         }
 
         $state['status'] = 'finished';
         $state['winner_id'] = $winnerId;
+        $state['winners'] = array_map('intval', array_keys($payouts));
+        $state['payouts'] = $payouts;
         $state['turn_user_id'] = null;
+        $state['showdown'] = $showdown;
         $state['message'] = $message;
-
         $room->update(['status' => 'finished']);
 
         GameHistory::query()->create([
@@ -479,9 +561,45 @@ class CaoToRoomService
         ]);
     }
 
-    private function roomAnte(GameRoom $room): int
+    /**
+     * @param  array<string, mixed>  $state
+     * @param  array<string, mixed>  $player
+     */
+    private function contribute(User $user, array &$state, array &$player, int $amount, string $reason): void
     {
-        return $room->min_coins > 0 ? (int) $room->min_coins : 1000;
+        if ($amount === 0) {
+            return;
+        }
+        $this->adjustCoins($user, -$amount, $reason.' trong ván Cào Tố');
+        $player['bet'] = (int) $player['bet'] + $amount;
+        $player['stack'] = max(0, (int) ($player['stack'] ?? 0) - $amount);
+        $player['all_in'] = (int) $user->coins === 0;
+        $state['pot'] = (int) $state['pot'] + $amount;
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function reopenActionForPlayers(array &$state, int $actorId): void
+    {
+        foreach ($state['players'] as &$player) {
+            $player['acted'] = $player['folded'] || $player['all_in'] || (int) $player['id'] === $actorId;
+        }
+        unset($player);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $players
+     */
+    private function playerShortOnAnte(array $players, int $ante): ?array
+    {
+        foreach ($players as $player) {
+            if ((int) $player['coins'] < $ante) {
+                return $player;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -489,17 +607,26 @@ class CaoToRoomService
      */
     private function deductAnteFromPlayers(array $players, int $ante, GameRoom $room): void
     {
+        $lockedUsers = [];
         foreach ($players as $player) {
-            $user = User::query()->whereKey((int) $player['id'])->lockForUpdate()->first();
-            if ($user && $user->coins >= $ante) {
-                $this->adjustCoins($user, -$ante, 'Tiền sàn Cào Tố phòng '.$room->room_code);
+            $lockedUsers[] = User::query()->whereKey((int) $player['id'])->lockForUpdate()->firstOrFail();
+        }
+        foreach ($lockedUsers as $lockedUser) {
+            if ($lockedUser->coins < $ante) {
+                throw new \RuntimeException('A player no longer has enough coins for the ante.');
             }
+        }
+        foreach ($lockedUsers as $lockedUser) {
+            $this->adjustCoins($lockedUser, -$ante, 'Tiền sàn Cào Tố phòng '.$room->room_code);
         }
     }
 
     private function adjustCoins(User $user, int $amount, string $reason): void
     {
-        $newBalance = max(0, $user->coins + $amount);
+        $newBalance = $user->coins + $amount;
+        if ($newBalance < 0) {
+            throw new \RuntimeException('A betting action would make a player balance negative.');
+        }
         $user->update(['coins' => $newBalance]);
 
         CoinTransaction::query()->create([
@@ -517,7 +644,7 @@ class CaoToRoomService
     private function loadSeatPlayers(int $roomId): array
     {
         return RoomPlayer::query()
-            ->with('user:id,username,display_name')
+            ->with('user:id,username,display_name,coins')
             ->where('room_id', $roomId)
             ->orderBy('seat_no')
             ->get()
@@ -526,8 +653,45 @@ class CaoToRoomService
                 'username' => $membership->user->username,
                 'display_name' => $membership->user->display_name,
                 'seat_no' => $membership->seat_no,
+                'coins' => $membership->user->coins,
             ])
             ->all();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $players
+     * @return array<string, mixed>
+     */
+    private function waitingState(GameRoom $room, array $players, User $user): array
+    {
+        return [
+            'room' => $this->serializeRoom($room),
+            'status' => 'waiting',
+            'ante' => $this->roomAnte($room),
+            'pot' => 0,
+            'current_bet' => $this->roomAnte($room),
+            'suit_order' => $room->suit_order ?: 'DHCS',
+            'players' => array_map(static fn (array $player): array => [
+                'id' => (int) $player['id'],
+                'username' => $player['username'],
+                'display_name' => $player['display_name'],
+                'seat_no' => (int) $player['seat_no'],
+                'card_count' => 0,
+                'hand' => null,
+                'hand_label' => null,
+                'bet' => 0,
+                'folded' => false,
+                'all_in' => false,
+            ], $players),
+            'current_user_id' => $user->id,
+            'my_coins' => (int) (User::query()->whereKey($user->id)->value('coins') ?? $user->coins),
+            'message' => 'Chờ ít nhất 2 người chơi và đủ xu tiền sàn.',
+        ];
+    }
+
+    private function roomAnte(GameRoom $room): int
+    {
+        return max(1, (int) ($room->ante ?: 1000));
     }
 
     /**
@@ -539,6 +703,8 @@ class CaoToRoomService
             'id' => $room->id,
             'room_code' => $room->room_code,
             'room_name' => $room->room_name,
+            'ante' => $this->roomAnte($room),
+            'suit_order' => $room->suit_order ?: 'DHCS',
             'max_players' => $room->max_players,
             'status' => $room->status,
         ];

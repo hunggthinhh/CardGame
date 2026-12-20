@@ -2,11 +2,12 @@ FROM php:8.4-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libonig-dev \
+    libsqlite3-dev \
     libzip-dev \
     unzip \
     git \
     curl \
-    && docker-php-ext-install pdo_mysql mbstring bcmath zip \
+    && docker-php-ext-install pdo_mysql pdo_sqlite mbstring bcmath zip \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
@@ -20,7 +21,8 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 
 WORKDIR /var/www/html
 COPY . /var/www/html
-RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+RUN composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev \
+    && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 EXPOSE 80

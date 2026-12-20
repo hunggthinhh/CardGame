@@ -34,6 +34,8 @@ class DefaultTablesService
                     'room_name' => $table['name'],
                     'password_hash' => null,
                     'min_coins' => $table['min_coins'],
+                    'ante' => 1000,
+                    'suit_order' => 'DHCS',
                     'max_players' => 4,
                     'status' => 'waiting',
                     'created_by' => $admin->id,

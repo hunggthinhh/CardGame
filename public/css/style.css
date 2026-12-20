@@ -64,3 +64,55 @@
 .coin-filter-form{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
 .coin-filter-form input{padding:10px 12px;border:1px solid #554351;border-radius:9px;background:#110e14;color:white;font-size:13px}
 .coin-filter-form input[type="text"]{min-width:210px;flex:1 1 210px}
+.game-table{height:450px;overflow:visible;border-width:13px;border-color:#231a2a;background:radial-gradient(ellipse at center,#00a665 0,#00834f 68%,#006640 100%);box-shadow:inset 0 0 0 3px #a5a1a7,inset 0 0 0 7px #d4cbb0,inset 0 0 48px #004a2d,0 15px 40px #0009}
+.game-table:before{content:"";position:absolute;inset:12px;border:1px solid #ffffff45;border-radius:inherit;pointer-events:none}
+.game-table .table-label{top:22px}
+.game-turn{z-index:3;top:66px;padding:8px 14px;border:1px solid #e9bd68;border-radius:999px;background:#102e22d9}
+.room-code-panel{position:relative;min-height:38px}
+.room-code-panel .game-turn{top:50%;right:0;left:auto;transform:translateY(-50%);padding:7px 12px;font-size:12px}
+.game-table .seat{z-index:2;display:grid;justify-items:center;min-width:0;max-width:150px;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+.game-table .seat-bottom{left:50%;bottom:2%;transform:translateX(-50%)}
+.game-table .seat-left{left:2%;top:50%;transform:translateY(-50%)}
+.game-table .seat-top{top:10%;left:50%;transform:translateX(-50%)}
+.game-table .seat-right{right:2%;top:50%;transform:translateY(-50%)}
+.game-table .seat-top-left{left:18%;top:13%}
+.game-table .seat-bottom-left{left:4%;bottom:20%}
+.game-table .seat-top-right{right:18%;top:13%}
+.game-table .seat-bottom-right{right:4%;bottom:20%}
+.game-table .seat-name{display:block;max-width:100%;overflow:hidden;color:#f8f6e8;font-size:13px;text-overflow:ellipsis;text-shadow:0 2px 3px #003d27;white-space:nowrap}
+.game-table .seat-details{display:block;margin-top:2px;color:#d9ff7a;font-size:10px;font-weight:700;text-shadow:0 1px 3px #003d27}
+.seat-cards{display:flex;justify-content:center;margin-top:6px;min-height:36px}
+.seat-cards:empty{display:none}
+.game-table>.my-hand{position:absolute;z-index:3;left:50%;bottom:15%;width:max-content;max-width:90%;min-height:0;margin:0;padding:0;transform:translateX(-50%);overflow:visible}
+.deal-layer{position:absolute;inset:0;z-index:5;overflow:visible;pointer-events:none}
+.game-table.dealing .my-hand .playing-card,.game-table.dealing .seat-cards{visibility:hidden}
+.dealing-card{position:absolute!important;z-index:6;left:50%;top:43%;width:23px;height:32px;margin:0!important;opacity:0;transform:translate(-50%,-50%) scale(.75);animation:deal-to-seat .46s ease-out both}
+@keyframes deal-to-seat{0%{left:50%;top:43%;opacity:0;transform:translate(-50%,-50%) scale(.75)}12%{opacity:1}100%{left:var(--deal-x);top:var(--deal-y);opacity:1;transform:translate(-50%,-50%) rotate(var(--deal-rotation)) scale(1)}}
+.playing-card{position:relative;display:inline-grid;place-items:center;flex:0 0 auto;width:68px;height:96px;border:1px solid #e3ded2;border-radius:7px;background:linear-gradient(145deg,#fffefa,#f1eee5);box-shadow:0 5px 12px #0006;color:#111;overflow:hidden;font-family:Georgia,serif}
+.card-corner{position:absolute;display:grid;justify-items:center;line-height:1;font-size:14px;font-weight:800}
+.card-corner-top{top:5px;left:6px}
+.card-corner-bottom{right:6px;bottom:5px;transform:rotate(180deg)}
+.card-center-suit{font-size:35px;line-height:1}
+.red-suit{color:#c92137}
+.black-suit{color:#181a20}
+.my-hand{min-height:128px;padding:9px 10px 0;overflow-x:auto;flex-wrap:nowrap;justify-content:center}
+.my-hand .playing-card{width:82px;height:116px;margin-left:-13px;transition:transform .15s,box-shadow .15s}
+.my-hand .playing-card:first-child{margin-left:0}
+.my-hand .playing-card:hover{transform:translateY(-8px);z-index:2}
+.seat-cards .playing-card{width:23px;height:32px;margin-left:2px;border-radius:3px}
+.seat-cards .playing-card:first-child{margin-left:0}
+.seat-cards .card-corner{font-size:7px;top:3px;left:3px}
+.seat-cards .card-corner-bottom{top:auto;left:auto;right:3px;bottom:3px}
+.seat-cards .card-center-suit{font-size:15px}
+.playing-card.card-back{border:2px solid #f1e7d5;background:repeating-linear-gradient(45deg,#a72e38 0 4px,#81242d 4px 8px);box-shadow:0 3px 8px #0008}
+.playing-card.card-back:after{content:"♠";display:grid;place-items:center;width:22px;height:22px;border:1px solid #f5d992;border-radius:50%;background:#922832;color:#f5d992;font-size:14px}
+.table-play{z-index:1;top:43%;min-width:250px;padding:12px 16px;border:1px solid #ffffff2b;border-radius:14px;background:#075d3cbf;text-align:center}
+.play-owner{font-size:12px;font-weight:800;color:#ffe29e}
+.pot-winners{max-width:320px;color:#b8ffd9;font-size:12px;font-weight:700;line-height:1.5}
+.game-controls{max-width:920px;border-color:#37644d;background:linear-gradient(135deg,#172820,#101913)}
+.game-buttons{flex-wrap:wrap}
+.btn-all-in{display:inline-flex;align-items:center;justify-content:center;border:1px solid #ff7b55;border-radius:10px;padding:12px 18px;background:linear-gradient(135deg,#f36c4f,#b92d32);color:#fff;font-weight:800;cursor:pointer}
+.btn-all-in:disabled{opacity:.5;cursor:not-allowed}
+.game-controls .table-btn.danger{padding:12px 18px;background:linear-gradient(135deg,#9b3038,#681a27);color:#fff;font-weight:800}
+.game-message{margin-bottom:4px}
+@media(max-width:700px){.game-table{height:360px;border-width:9px}.game-table .seat{max-width:100px}.game-table .seat-bottom{bottom:2%}.game-table .seat-left{left:0;top:50%;transform:translateY(-50%)}.game-table .seat-right{right:0;top:50%;transform:translateY(-50%)}.game-table .seat-top{top:10%}.game-table .seat-top-left{left:15%;top:15%}.game-table .seat-bottom-left{left:2%;bottom:20%}.game-table .seat-top-right{right:15%;top:15%}.game-table .seat-bottom-right{right:2%;bottom:20%}.game-table .seat-name{font-size:10px}.game-table .seat-details{font-size:8px}.game-table>.my-hand{bottom:16%}.seat-cards{min-height:28px}.seat-cards .playing-card{width:18px;height:26px;margin-left:1px}.seat-cards .card-center-suit{font-size:12px}.my-hand .playing-card{width:58px;height:84px;margin-left:-13px}.my-hand .card-center-suit{font-size:28px}.my-hand .card-corner{font-size:11px}.table-play{top:43%;min-width:160px;padding:8px 10px}.game-buttons button{padding:10px 12px;font-size:12px}.bet-controls{gap:7px}.bet-input-wrap{font-size:12px}.bet-input-wrap input{width:95px}.room-code-panel{padding-right:0;padding-bottom:38px}.room-code-panel .game-turn{top:auto;right:50%;bottom:0;transform:translateX(50%);white-space:nowrap}}

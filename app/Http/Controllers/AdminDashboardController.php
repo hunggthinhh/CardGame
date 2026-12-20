@@ -254,17 +254,26 @@ class AdminDashboardController extends Controller
 
     public function createRoom(Request $request): RedirectResponse
     {
+        $request->merge([
+            'ante' => $request->input('ante') ?? max(1, (int) ($request->input('min_coins') ?: 1000)),
+            'suit_order' => $request->input('suit_order') ?? 'DHCS',
+        ]);
+
         $validated = $request->validate([
             'room_name' => ['required', 'string', 'min:2', 'max:80'],
-            'max_players' => ['required', 'integer', 'between:2,4'],
+            'max_players' => ['required', 'integer', 'between:2,6'],
             'min_coins' => ['required', 'integer', 'min:0'],
+            'ante' => ['required', 'integer', 'min:1', 'max:1000000000'],
+            'suit_order' => ['required', 'in:DHCS,HDCS'],
             'room_password' => ['nullable', 'string', 'max:50'],
         ], [
             'room_name.required' => 'Vui lòng nhập tên phòng.',
             'room_name.min' => 'Tên phòng phải có từ 2 đến 80 ký tự.',
             'room_name.max' => 'Tên phòng phải có từ 2 đến 80 ký tự.',
-            'max_players.between' => 'Số người trong phòng phải từ 2 đến 4.',
+            'max_players.between' => 'Số người trong phòng phải từ 2 đến 6.',
             'min_coins.min' => 'Mức xu tối thiểu không hợp lệ.',
+            'ante.min' => 'Tiền sàn phải lớn hơn 0.',
+            'suit_order.in' => 'Thứ tự chất bài không hợp lệ.',
         ]);
 
         $rawPassword = trim((string) ($validated['room_password'] ?? ''));
@@ -279,6 +288,8 @@ class AdminDashboardController extends Controller
             'room_name' => trim($validated['room_name']),
             'password_hash' => $rawPassword !== '' ? Hash::make($rawPassword) : null,
             'min_coins' => (int) $validated['min_coins'],
+            'ante' => (int) $validated['ante'],
+            'suit_order' => $validated['suit_order'],
             'max_players' => (int) $validated['max_players'],
             'status' => 'waiting',
             'created_by' => $request->user()->id,

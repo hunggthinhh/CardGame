@@ -22,6 +22,8 @@ CREATE TABLE game_rooms (
     room_name VARCHAR(80) NOT NULL,
     password_hash VARCHAR(255) NULL,
     min_coins BIGINT NOT NULL DEFAULT 0,
+    ante BIGINT UNSIGNED NOT NULL DEFAULT 1000,
+    suit_order CHAR(4) NOT NULL DEFAULT 'DHCS',
     max_players TINYINT UNSIGNED NOT NULL DEFAULT 4,
     status ENUM('waiting','playing','finished') NOT NULL DEFAULT 'waiting',
     created_by BIGINT UNSIGNED NOT NULL,

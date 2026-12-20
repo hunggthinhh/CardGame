@@ -23,6 +23,8 @@ class GameRoom extends Model
         'room_name',
         'password_hash',
         'min_coins',
+        'ante',
+        'suit_order',
         'max_players',
         'status',
         'created_by',
@@ -42,6 +44,7 @@ class GameRoom extends Model
     {
         return [
             'min_coins' => 'integer',
+            'ante' => 'integer',
             'max_players' => 'integer',
             'created_by' => 'integer',
             'created_at' => 'datetime',
