@@ -9,6 +9,7 @@ use App\Models\GameState;
 use App\Models\RoomPlayer;
 use App\Models\User;
 use App\Services\FixedAdminService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -116,7 +117,7 @@ class AdminDashboardController extends Controller
         Request $request,
         User $target,
         FixedAdminService $fixedAdminService
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         $status = $request->input('status') === 'locked' ? 'locked' : 'active';
 
         if ($target->isAdmin() || strtolower($target->username) === $fixedAdminService->fixedAdminUsername()) {
@@ -164,7 +165,7 @@ class AdminDashboardController extends Controller
         Request $request,
         User $target,
         FixedAdminService $fixedAdminService
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         if (
             $target->isAdmin()
             || strtolower($target->username) === $fixedAdminService->fixedAdminUsername()
@@ -191,7 +192,7 @@ class AdminDashboardController extends Controller
             ->with('success', 'Đã xóa tài khoản '.$displayName.'.');
     }
 
-    public function adjustUserCoins(Request $request, User $target): RedirectResponse
+    public function adjustUserCoins(Request $request, User $target): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'not_in:0'],
@@ -325,7 +326,7 @@ class AdminDashboardController extends Controller
             ->with('success', 'Đã cập nhật phân quyền cho '.$target->display_name.'.');
     }
 
-    public function closeRoom(Request $request, GameRoom $room): RedirectResponse
+    public function closeRoom(Request $request, GameRoom $room): RedirectResponse|JsonResponse
     {
         DB::transaction(function () use ($room): void {
             $room->update(['status' => 'finished']);
@@ -333,12 +334,20 @@ class AdminDashboardController extends Controller
             GameState::query()->where('room_id', $room->id)->delete();
         });
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Đã đóng phòng.',
+                'status' => 'finished',
+            ]);
+        }
+
         return redirect()
             ->route('admin.dashboard')
             ->with('success', 'Đã đóng phòng.');
     }
 
-    public function reopenRoom(GameRoom $room): RedirectResponse
+    public function reopenRoom(Request $request, GameRoom $room): RedirectResponse|JsonResponse
     {
         DB::transaction(function () use ($room): void {
             RoomPlayer::query()->where('room_id', $room->id)->delete();
@@ -346,14 +355,24 @@ class AdminDashboardController extends Controller
             $room->update(['status' => 'waiting']);
         });
 
+        $msg = 'Đã mở lại phòng '.$room->room_name.'.';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $msg,
+                'status' => 'waiting',
+            ]);
+        }
+
         return redirect()
             ->route('admin.dashboard')
-            ->with('success', 'Đã mở lại phòng '.$room->room_name.'.');
+            ->with('success', $msg);
     }
 
-    public function deleteRoom(GameRoom $room): RedirectResponse
+    public function deleteRoom(Request $request, GameRoom $room): RedirectResponse|JsonResponse
     {
         $roomName = $room->room_name;
+        $deletedId = $room->id;
 
         DB::transaction(function () use ($room): void {
             GameHistory::query()->where('room_id', $room->id)->update(['room_id' => null]);
@@ -362,8 +381,17 @@ class AdminDashboardController extends Controller
             $room->delete();
         });
 
+        $msg = 'Đã xóa bàn '.$roomName.'.';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => $msg,
+                'deleted_room_id' => $deletedId,
+            ]);
+        }
+
         return redirect()
             ->route('admin.dashboard')
-            ->with('success', 'Đã xóa bàn '.$roomName.'.');
+            ->with('success', $msg);
     }
 }

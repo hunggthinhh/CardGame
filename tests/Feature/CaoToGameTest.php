@@ -47,6 +47,16 @@ class CaoToGameTest extends TestCase
             ->assertOk()
             ->assertSee('class="seat seat-bottom you" data-player-id="'.$p1->id.'"', false)
             ->assertSee('class="seat seat-top" data-player-id="'.$p2->id.'"', false);
+
+        // Countdown starts (15s) until players click ready
+        $this->actingAs($p1)->getJson("/games/cao-to/{$room->id}/state")
+            ->assertOk()
+            ->assertJsonPath('status', 'waiting')
+            ->assertJsonPath('can_ready', true);
+
+        $this->actingAs($p1)->postJson("/games/cao-to/{$room->id}/action", ['action' => 'ready'])->assertOk();
+        $this->actingAs($p2)->postJson("/games/cao-to/{$room->id}/action", ['action' => 'ready'])->assertOk();
+
         $startedState = $this->actingAs($p1)->getJson("/games/cao-to/{$room->id}/state")
             ->assertOk()
             ->assertJsonPath('status', 'playing')
@@ -143,6 +153,9 @@ class CaoToGameTest extends TestCase
             $this->actingAs($player)->get('/games/cao-to?code=SIDE01')->assertOk();
         }
         $this->actingAs($p1)->getJson("/games/cao-to/{$room->id}/state")->assertOk();
+        foreach ([$p1, $p2, $p3] as $player) {
+            $this->actingAs($player)->postJson("/games/cao-to/{$room->id}/action", ['action' => 'ready'])->assertOk();
+        }
 
         $gameState = GameState::query()->where('room_id', $room->id)->firstOrFail();
         $state = $gameState->state_json;

@@ -14,29 +14,9 @@
     </div>
 </header>
 
-<main class="lobby-wrap">
-    <p class="eyebrow">ADMIN CONTROL PANEL</p>
-    <h1>Quản lý tài khoản người chơi</h1>
-
-    <section class="stats">
-        <div class="stat">
-            <span>Tổng người chơi</span>
-            <strong>{{ number_format($totalUsers) }}</strong>
-        </div>
-        <div class="stat">
-            <span>Tổng xu trong hệ thống</span>
-            <strong>{{ number_format($totalCoins) }}</strong>
-        </div>
-    </section>
-
-    @if (session('success'))
-        <div class="success">{{ session('success') }}</div>
-    @endif
-    @if ($errors->any())
-        <div class="alert">{{ $errors->first() }}</div>
-    @endif
-
-    <aside class="admin-menubar" aria-label="Menu quản trị">
+<main class="admin-shell">
+    <aside class="admin-menubar admin-sidebar-flush" aria-label="Menu quản trị">
+        <p class="eyebrow" style="margin: 0 0 14px;">MENU QUẢN LÝ</p>
         <nav class="admin-nav">
             <button type="button" class="admin-nav-btn active" data-target="all">Tất cả mục</button>
             @if ($currentUser->hasPermission('create_user'))
@@ -61,7 +41,30 @@
         </nav>
     </aside>
 
-    <div class="admin-main">
+    <div class="admin-content">
+        <p class="eyebrow">ADMIN CONTROL PANEL</p>
+        <h1>Quản lý tài khoản người chơi</h1>
+
+        <section class="stats">
+            <div class="stat">
+                <span>Tổng người chơi</span>
+                <strong>{{ number_format($totalUsers) }}</strong>
+            </div>
+            <div class="stat">
+                <span>Tổng xu trong hệ thống</span>
+                <strong>{{ number_format($totalCoins) }}</strong>
+            </div>
+        </section>
+
+        @if (session('success'))
+            <div class="success">{{ session('success') }}</div>
+        @endif
+        @if ($errors->any())
+            <div class="alert">{{ $errors->first() }}</div>
+        @endif
+        <div id="admin-ajax-alert" hidden></div>
+
+        <div class="admin-main">
         @if ($currentUser->hasPermission('create_user'))
             <section class="admin-panel" id="section-create-user" data-admin-section="create-user">
                 <h2>Tạo tài khoản cho người chơi</h2>
@@ -100,6 +103,7 @@
                         <table class="admin-table">
                             <thead>
                             <tr>
+                                <th>STT</th>
                                 <th>Tài khoản</th>
                                 <th>Tên hiển thị</th>
                                 <th>Mật khẩu</th>
@@ -114,6 +118,7 @@
                             @foreach ($users as $row)
                                 @php $plainPassword = $row->decryptedPassword(); @endphp
                                 <tr data-player-search="{{ mb_strtolower($row->username.' '.$row->display_name) }}">
+                                    <td>{{ $loop->iteration }}</td>
                                     <td>{{ $row->username }}</td>
                                     <td>{{ $row->display_name }}</td>
                                     <td>
@@ -131,14 +136,14 @@
                                             <button class="table-btn" type="submit">Đổi MK</button>
                                         </form>
                                     </td>
-                                    <td>{{ number_format($row->coins) }}</td>
+                                    <td class="js-user-coins">{{ number_format($row->coins) }}</td>
                                     <td>
-                                        <span class="status {{ $row->isActive() ? 'active' : 'locked' }}">
+                                        <span class="status js-user-status-badge {{ $row->isActive() ? 'active' : 'locked' }}">
                                             {{ $row->isActive() ? 'Hoạt động' : 'Đã khóa' }}
                                         </span>
                                     </td>
                                     <td>
-                                        <form method="post" action="{{ route('admin.users.coins', $row) }}" class="inline-form coin-adjust-form">
+                                        <form method="post" action="{{ route('admin.users.coins', $row) }}" class="inline-form coin-adjust-form js-ajax-coins">
                                             @csrf
                                             <input type="number" name="amount" min="1" placeholder="Số xu" required class="coin-input">
                                             <button class="table-btn deposit" type="submit" name="operation" value="deposit">Nạp</button>
@@ -147,14 +152,14 @@
                                     </td>
                                     <td>
                                         <div class="coin-adjust-form">
-                                            <form method="post" action="{{ route('admin.users.status', $row) }}" class="inline-form">
+                                            <form method="post" action="{{ route('admin.users.status', $row) }}" class="inline-form js-ajax-status">
                                                 @csrf
                                                 <input type="hidden" name="status" value="{{ $row->isActive() ? 'locked' : 'active' }}">
                                                 <button class="table-btn {{ $row->isActive() ? 'danger' : '' }}" type="submit">
                                                     {{ $row->isActive() ? 'Khóa' : 'Mở khóa' }}
                                                 </button>
                                             </form>
-                                            <form method="post" action="{{ route('admin.users.delete', $row) }}" class="inline-form" onsubmit="return confirm('Bạn chắc chắn muốn xóa tài khoản {{ $row->username }}?')">
+                                            <form method="post" action="{{ route('admin.users.delete', $row) }}" class="inline-form js-ajax-delete-user" data-confirm="Bạn chắc chắn muốn xóa tài khoản {{ $row->username }}?">
                                                 @csrf
                                                 <button class="table-btn danger" type="submit">Xóa</button>
                                             </form>
@@ -187,6 +192,7 @@
                         <table class="admin-table">
                             <thead>
                             <tr>
+                                <th>STT</th>
                                 <th>Người chơi</th>
                                 <th>Loại</th>
                                 <th>Số xu</th>
@@ -208,6 +214,7 @@
                                     data-admin="{{ $adminSearch }}"
                                     data-date="{{ $txDate }}"
                                 >
+                                    <td>{{ $loop->iteration }}</td>
                                     <td>{{ $tx->user ? $tx->user->display_name.' ('.$tx->user->username.')' : '—' }}</td>
                                     <td>
                                         <span class="status {{ $tx->amount > 0 ? 'active' : 'locked' }}">
@@ -292,23 +299,23 @@
                                     <td>{{ $room->hasPassword() ? '🔒 ' : '' }}{{ $room->room_name }}</td>
                                     <td>{{ $room->room_players_count }} / {{ $room->max_players }}</td>
                                     <td>{{ number_format($room->ante) }} xu</td>
-                                    <td>
+                                    <td class="js-room-status">
                                         {{ $room->status === 'waiting' ? 'Đang chờ' : ($room->status === 'playing' ? 'Đang chơi' : 'Đã đóng') }}
                                     </td>
                                     <td>
                                         <div class="coin-adjust-form">
                                             @if ($room->status !== 'finished')
-                                                <form method="post" action="{{ route('admin.rooms.close', $room) }}" class="inline-form">
+                                                <form method="post" action="{{ route('admin.rooms.close', $room) }}" class="inline-form js-ajax-room-toggle" data-close-url="{{ route('admin.rooms.close', $room) }}" data-reopen-url="{{ route('admin.rooms.reopen', $room) }}" data-mode="close">
                                                     @csrf
                                                     <button class="table-btn danger" type="submit">Đóng phòng</button>
                                                 </form>
                                             @else
-                                                <form method="post" action="{{ route('admin.rooms.reopen', $room) }}" class="inline-form">
+                                                <form method="post" action="{{ route('admin.rooms.reopen', $room) }}" class="inline-form js-ajax-room-toggle" data-close-url="{{ route('admin.rooms.close', $room) }}" data-reopen-url="{{ route('admin.rooms.reopen', $room) }}" data-mode="reopen">
                                                     @csrf
                                                     <button class="table-btn deposit" type="submit">Mở lại</button>
                                                 </form>
                                             @endif
-                                            <form method="post" action="{{ route('admin.rooms.delete', $room) }}" class="inline-form" onsubmit="return confirm('Bạn chắc chắn muốn xóa {{ $room->room_name }} ({{ $room->room_code }})?')">
+                                            <form method="post" action="{{ route('admin.rooms.delete', $room) }}" class="inline-form js-ajax-delete-room" data-confirm="Bạn chắc chắn muốn xóa {{ $room->room_name }} ({{ $room->room_code }})?">
                                                 @csrf
                                                 <button class="table-btn danger" type="submit">Xóa</button>
                                             </form>
@@ -366,6 +373,7 @@
                         <table class="admin-table">
                             <thead>
                             <tr>
+                                <th>STT</th>
                                 <th>Tài khoản</th>
                                 <th>Tên hiển thị</th>
                                 <th>Quyền quản lý được cấp</th>
@@ -416,6 +424,7 @@
                 @endif
             </section>
         @endif
+        </div>
     </div>
 </main>
 @endsection
@@ -578,5 +587,130 @@ if (coinFilterClear) {
         filterCoinTransactions();
     });
 }
+
+const adminAlertBox = document.getElementById('admin-ajax-alert');
+const adminCsrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+function showAdminNotice(message, isError = false) {
+    if (!adminAlertBox) return;
+    adminAlertBox.textContent = message;
+    adminAlertBox.className = isError ? 'alert' : 'success';
+    adminAlertBox.hidden = false;
+}
+
+async function postAdminAjax(url, formData) {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+            'X-CSRF-TOKEN': adminCsrf,
+            'Accept': 'application/json',
+        },
+        body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new Error(data.error || data.message || 'Thao tác thất bại.');
+    }
+    return data;
+}
+
+document.querySelectorAll('.js-ajax-coins').forEach(form => {
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const formData = new FormData(form);
+        if (event.submitter && event.submitter.name) {
+            formData.set(event.submitter.name, event.submitter.value);
+        }
+        try {
+            const data = await postAdminAjax(form.action, formData);
+            const row = form.closest('tr');
+            const coinsCell = row?.querySelector('.js-user-coins');
+            if (coinsCell && typeof data.coins === 'number') {
+                coinsCell.textContent = Number(data.coins).toLocaleString();
+            }
+            const amountInput = form.querySelector('input[name="amount"]');
+            if (amountInput) amountInput.value = '';
+            showAdminNotice(data.message);
+        } catch (err) {
+            showAdminNotice(err.message, true);
+        }
+    });
+});
+
+document.querySelectorAll('.js-ajax-status').forEach(form => {
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            const data = await postAdminAjax(form.action, new FormData(form));
+            const row = form.closest('tr');
+            const badge = row?.querySelector('.js-user-status-badge');
+            const hiddenInput = form.querySelector('input[name="status"]');
+            const btn = form.querySelector('button[type="submit"]');
+            const isActive = data.status === 'active';
+            if (badge) {
+                badge.textContent = isActive ? 'Hoạt động' : 'Đã khóa';
+                badge.className = 'status js-user-status-badge ' + (isActive ? 'active' : 'locked');
+            }
+            if (hiddenInput) hiddenInput.value = isActive ? 'locked' : 'active';
+            if (btn) {
+                btn.textContent = isActive ? 'Khóa' : 'Mở khóa';
+                btn.className = 'table-btn ' + (isActive ? 'danger' : '');
+            }
+            showAdminNotice(data.message);
+        } catch (err) {
+            showAdminNotice(err.message, true);
+        }
+    });
+});
+
+document.querySelectorAll('.js-ajax-delete-user').forEach(form => {
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (form.dataset.confirm && !confirm(form.dataset.confirm)) return;
+        try {
+            const data = await postAdminAjax(form.action, new FormData(form));
+            form.closest('tr')?.remove();
+            showAdminNotice(data.message);
+        } catch (err) {
+            showAdminNotice(err.message, true);
+        }
+    });
+});
+
+document.querySelectorAll('.js-ajax-room-toggle').forEach(form => {
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            const data = await postAdminAjax(form.action, new FormData(form));
+            const row = form.closest('tr');
+            const statusCell = row?.querySelector('.js-room-status');
+            const btn = form.querySelector('button[type="submit"]');
+            const isFinished = data.status === 'finished';
+            if (statusCell) statusCell.textContent = isFinished ? 'Đã đóng' : 'Đang chờ';
+            form.action = isFinished ? form.dataset.reopenUrl : form.dataset.closeUrl;
+            if (btn) {
+                btn.textContent = isFinished ? 'Mở lại' : 'Đóng phòng';
+                btn.className = 'table-btn ' + (isFinished ? 'deposit' : 'danger');
+            }
+            showAdminNotice(data.message);
+        } catch (err) {
+            showAdminNotice(err.message, true);
+        }
+    });
+});
+
+document.querySelectorAll('.js-ajax-delete-room').forEach(form => {
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (form.dataset.confirm && !confirm(form.dataset.confirm)) return;
+        try {
+            const data = await postAdminAjax(form.action, new FormData(form));
+            form.closest('tr')?.remove();
+            showAdminNotice(data.message);
+        } catch (err) {
+            showAdminNotice(err.message, true);
+        }
+    });
+});
 </script>
 @endpush

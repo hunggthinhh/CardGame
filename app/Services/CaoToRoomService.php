@@ -196,9 +196,19 @@ class CaoToRoomService
                 ->lockForUpdate()
                 ->first();
 
-            if (! $gameState && $lockedRoom->status === 'waiting') {
+            if ($lockedRoom->status === 'waiting' && (! $gameState || ($gameState->state_json['status'] ?? null) === 'waiting')) {
                 $players = $this->loadSeatPlayers($lockedRoom->id);
                 if (count($players) < 2) {
+                    if ($gameState) {
+                        $gameState->update([
+                            'state_json' => [
+                                'status' => 'waiting',
+                                'ready_user_ids' => [],
+                                'ready_deadline' => null,
+                            ],
+                        ]);
+                    }
+
                     return [
                         'statusCode' => 200,
                         'payload' => $this->waitingState($lockedRoom, $players, $user),
@@ -213,15 +223,60 @@ class CaoToRoomService
                     return ['statusCode' => 200, 'payload' => $waiting];
                 }
 
+                $playerIds = array_map(static fn (array $p): int => (int) $p['id'], $players);
+                $existing = $gameState?->state_json ?? [];
+                $readyIds = array_values(array_unique(array_intersect(
+                    array_map('intval', $existing['ready_user_ids'] ?? []),
+                    $playerIds
+                )));
+                $deadline = isset($existing['ready_deadline']) && is_int($existing['ready_deadline'])
+                    ? $existing['ready_deadline']
+                    : (time() + 15);
+
+                $requiredReady = count($players) >= 3 ? 3 : count($players);
+
+                if (count($readyIds) < $requiredReady && time() < $deadline) {
+                    $waitingPayload = [
+                        'status' => 'waiting',
+                        'ready_user_ids' => $readyIds,
+                        'ready_deadline' => $deadline,
+                    ];
+
+                    if ($gameState) {
+                        $gameState->update(['state_json' => $waitingPayload]);
+                    } else {
+                        GameState::query()->create([
+                            'room_id' => $lockedRoom->id,
+                            'state_json' => $waitingPayload,
+                        ]);
+                    }
+
+                    return [
+                        'statusCode' => 200,
+                        'payload' => $this->waitingState(
+                            $lockedRoom,
+                            $players,
+                            $user,
+                            $readyIds,
+                            max(0, $deadline - time()),
+                            $requiredReady
+                        ),
+                    ];
+                }
+
                 $this->deductAnteFromPlayers($players, $ante, $lockedRoom);
                 $state = $this->engine->newState($players, $ante, $lockedRoom->suit_order ?: 'DHCS');
                 if ($state['turn_user_id'] === null) {
                     $this->resolveTurnOrShowdown($state, 0, $lockedRoom);
                 }
-                $gameState = GameState::query()->create([
-                    'room_id' => $lockedRoom->id,
-                    'state_json' => $state,
-                ]);
+                if ($gameState) {
+                    $gameState->update(['state_json' => $state]);
+                } else {
+                    $gameState = GameState::query()->create([
+                        'room_id' => $lockedRoom->id,
+                        'state_json' => $state,
+                    ]);
+                }
                 if ($state['status'] === 'playing') {
                     $lockedRoom->update(['status' => 'playing']);
                 } else {
@@ -294,6 +349,60 @@ class CaoToRoomService
             }
 
             $state = $gameState->state_json;
+            if ($action === 'ready') {
+                if ($lockedRoom->status !== 'waiting' || ($state['status'] ?? '') !== 'waiting') {
+                    return ['statusCode' => 409, 'payload' => ['error' => 'Ván chơi đã bắt đầu']];
+                }
+
+                $players = $this->loadSeatPlayers($lockedRoom->id);
+                if (count($players) < 2) {
+                    return ['statusCode' => 409, 'payload' => ['error' => 'Cần ít nhất 2 người để sẵn sàng']];
+                }
+
+                $playerIds = array_map(static fn (array $p): int => (int) $p['id'], $players);
+                $readyIds = array_values(array_unique(array_merge(
+                    array_intersect(array_map('intval', $state['ready_user_ids'] ?? []), $playerIds),
+                    [$user->id]
+                )));
+                $deadline = isset($state['ready_deadline']) && is_int($state['ready_deadline'])
+                    ? $state['ready_deadline']
+                    : (time() + 15);
+                $requiredReady = count($players) >= 3 ? 3 : count($players);
+
+                if (count($readyIds) >= $requiredReady || time() >= $deadline) {
+                    $ante = $this->roomAnte($lockedRoom);
+                    if ($shortPlayer = $this->playerShortOnAnte($players, $ante)) {
+                        return ['statusCode' => 422, 'payload' => ['error' => $shortPlayer['display_name'].' chưa đủ xu tiền sàn.']];
+                    }
+
+                    $this->deductAnteFromPlayers($players, $ante, $lockedRoom);
+                    $state = $this->engine->newState($players, $ante, $lockedRoom->suit_order ?: 'DHCS');
+                    if ($state['turn_user_id'] === null) {
+                        $this->resolveTurnOrShowdown($state, 0, $lockedRoom);
+                    }
+                    $lockedRoom->update(['status' => $state['status'] === 'playing' ? 'playing' : 'finished']);
+                    $gameState->update(['state_json' => $state]);
+
+                    return ['statusCode' => 200, 'payload' => ['ok' => true, 'message' => $state['message']]];
+                }
+
+                $gameState->update([
+                    'state_json' => [
+                        'status' => 'waiting',
+                        'ready_user_ids' => $readyIds,
+                        'ready_deadline' => $deadline,
+                    ],
+                ]);
+
+                return [
+                    'statusCode' => 200,
+                    'payload' => [
+                        'ok' => true,
+                        'message' => 'Đã sẵn sàng ('.count($readyIds).'/'.$requiredReady.')',
+                    ],
+                ];
+            }
+
             if ($action === 'restart') {
                 if ($state['status'] !== 'finished') {
                     return ['statusCode' => 409, 'payload' => ['error' => 'Ván chơi hiện tại chưa kết thúc']];
@@ -660,10 +769,19 @@ class CaoToRoomService
 
     /**
      * @param  list<array<string, mixed>>  $players
+     * @param  list<int>  $readyUserIds
      * @return array<string, mixed>
      */
-    private function waitingState(GameRoom $room, array $players, User $user): array
-    {
+    private function waitingState(
+        GameRoom $room,
+        array $players,
+        User $user,
+        array $readyUserIds = [],
+        ?int $readySecondsLeft = null,
+        int $readyRequired = 2
+    ): array {
+        $isReady = in_array($user->id, $readyUserIds, true);
+
         return [
             'room' => $this->serializeRoom($room),
             'status' => 'waiting',
@@ -671,6 +789,10 @@ class CaoToRoomService
             'pot' => 0,
             'current_bet' => $this->roomAnte($room),
             'suit_order' => $room->suit_order ?: 'DHCS',
+            'ready_user_ids' => $readyUserIds,
+            'ready_seconds_left' => $readySecondsLeft,
+            'ready_required' => $readyRequired,
+            'can_ready' => count($players) >= 2 && ! $isReady,
             'players' => array_map(static fn (array $player): array => [
                 'id' => (int) $player['id'],
                 'username' => $player['username'],
@@ -682,10 +804,13 @@ class CaoToRoomService
                 'bet' => 0,
                 'folded' => false,
                 'all_in' => false,
+                'ready' => in_array((int) $player['id'], $readyUserIds, true),
             ], $players),
             'current_user_id' => $user->id,
             'my_coins' => (int) (User::query()->whereKey($user->id)->value('coins') ?? $user->coins),
-            'message' => 'Chờ ít nhất 2 người chơi và đủ xu tiền sàn.',
+            'message' => $readySecondsLeft !== null
+                ? 'Đang đếm ngược '.$readySecondsLeft.'s để sẵn sàng ('.count($readyUserIds).'/'.$readyRequired.' đã sẵn sàng).'
+                : 'Chờ ít nhất 2 người chơi và đủ xu tiền sàn.',
         ];
     }
 

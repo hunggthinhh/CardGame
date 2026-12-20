@@ -97,7 +97,7 @@ class CaoToController extends Controller
     public function action(GameRoom $room, Request $request, CaoToRoomService $roomService): JsonResponse
     {
         $action = (string) $request->input('action', '');
-        if (! in_array($action, ['call', 'raise', 'fold', 'all_in', 'restart'], true)) {
+        if (! in_array($action, ['ready', 'call', 'raise', 'fold', 'all_in', 'restart'], true)) {
             return response()
                 ->json(['error' => 'Yêu cầu không hợp lệ'], 400)
                 ->header('Cache-Control', 'no-store');

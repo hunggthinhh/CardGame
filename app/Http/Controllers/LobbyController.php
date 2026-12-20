@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\GameRoom;
 use App\Services\CaoToRoomService;
 use App\Services\DefaultTablesService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -41,6 +42,25 @@ class LobbyController extends Controller
             'activeRooms' => $activeRooms,
             'search' => $search,
         ]);
+    }
+
+    public function rooms(): JsonResponse
+    {
+        $rooms = GameRoom::query()
+            ->where('status', 'waiting')
+            ->where('game_type', 'tien_len')
+            ->withCount('roomPlayers')
+            ->get(['id', 'room_code', 'room_name', 'max_players', 'ante'])
+            ->map(static fn (GameRoom $room): array => [
+                'id' => $room->id,
+                'room_code' => $room->room_code,
+                'player_count' => $room->room_players_count,
+                'max_players' => $room->max_players,
+            ]);
+
+        return response()
+            ->json(['rooms' => $rooms])
+            ->header('Cache-Control', 'no-store');
     }
 
     public function createRoom(Request $request, CaoToRoomService $roomService): RedirectResponse

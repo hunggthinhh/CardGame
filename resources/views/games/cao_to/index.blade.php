@@ -32,6 +32,7 @@
     @else
         <div class="room-code-panel">
             MÃ PHÒNG: <strong>{{ $room->room_code }}</strong>
+            <button type="button" class="table-btn" id="open-rules-btn" style="margin-left: 10px;">📖 Luật chơi</button>
             <div class="game-turn" id="game-turn">Đang tải ván chơi...</div>
         </div>
         <div
@@ -70,6 +71,7 @@
                 </div>
             </div>
             <div class="game-buttons">
+                <button class="btn btn-primary" id="ready-button" type="button" hidden>Sẵn sàng</button>
                 <button class="table-btn danger" id="fold-button" type="button">Úp bỏ</button>
                 <button class="btn btn-primary" id="call-button" type="button">Theo / Xem</button>
                 <button class="btn btn-primary" id="raise-button" type="button">Tố thêm</button>
@@ -87,6 +89,13 @@
         <div class="notice" id="room-status">
             <strong>Đang tải trạng thái phòng...</strong>
             <p>Chờ từ 2 đến 6 người chơi để bắt đầu ván Liêng 3 lá.</p>
+        </div>
+
+        <div class="rules-modal" id="rules-modal" hidden>
+            <div class="rules-modal-card" role="dialog" aria-modal="true" aria-label="Luật chơi Cào Tố 3 lá">
+                <button type="button" class="rules-modal-close" id="close-rules-btn" aria-label="Đóng">✕</button>
+                <img src="{{ asset('images/cao-to-rules.svg') }}?v={{ filemtime(public_path('images/cao-to-rules.svg')) }}" alt="Luật chơi Cào Tố 3 lá" class="game-rules-img">
+            </div>
         </div>
     @endif
 </main>
@@ -168,6 +177,21 @@ async function performAction(action, raiseAmount = 0) {
     }
 }
 
+let knownPlayerMap = null;
+let roomToastTimer = null;
+
+function showRoomToast(text) {
+    const toast = document.getElementById('coin-toast');
+    if (!toast) return;
+    toast.textContent = text;
+    toast.className = 'coin-toast plus';
+    toast.hidden = false;
+    clearTimeout(roomToastTimer);
+    roomToastTimer = setTimeout(() => {
+        toast.hidden = true;
+    }, 4000);
+}
+
 function renderState(data) {
     const controls = document.getElementById('game-controls');
     const turn = document.getElementById('game-turn');
@@ -176,6 +200,21 @@ function renderState(data) {
     if (coinsBadge && typeof data.my_coins === 'number') {
         coinsBadge.textContent = '🪙 ' + Number(data.my_coins).toLocaleString() + ' xu';
     }
+
+    const nextMap = new Map(data.players.map(p => [Number(p.id), p.display_name]));
+    if (knownPlayerMap !== null) {
+        for (const [id, name] of nextMap.entries()) {
+            if (!knownPlayerMap.has(id) && id !== Number(data.current_user_id)) {
+                showRoomToast(name + ' đã vào phòng!');
+            }
+        }
+        for (const [id, name] of knownPlayerMap.entries()) {
+            if (!nextMap.has(id) && id !== Number(data.current_user_id)) {
+                showRoomToast(name + ' đã rời phòng.');
+            }
+        }
+    }
+    knownPlayerMap = nextMap;
 
     // Đồng bộ danh sách ghế ngồi (tự thêm ghế mới nếu có người vừa vào)
     const orderedPlayers = orderPlayersForViewer(data.players, data.current_user_id);
@@ -201,7 +240,9 @@ function renderState(data) {
         seat.classList.toggle('you', isYou);
 
         let info = isYou ? 'Bạn' : '';
-        if (data.status !== 'waiting') {
+        if (data.status === 'waiting' && player.ready) {
+            info += (info ? ' · ' : '') + '✓ Sẵn sàng';
+        } else if (data.status !== 'waiting') {
             info += (info ? ' · ' : '') + 'Cược ' + Number(player.bet).toLocaleString() + ' xu';
             if (player.folded) {
                 info += ' (Úp bỏ)';
@@ -244,16 +285,50 @@ function renderState(data) {
     minimumRaise = anteAmount;
 
     if (data.status === 'waiting') {
-        controls.hidden = true;
-        turn.textContent = 'Đang chờ thêm người chơi';
+        const hasCountdown = data.ready_seconds_left !== null && data.ready_seconds_left !== undefined;
+        controls.hidden = !hasCountdown;
+        document.getElementById('bet-controls').hidden = true;
+        document.getElementById('call-button').hidden = true;
+        document.getElementById('raise-button').hidden = true;
+        document.getElementById('all-in-button').hidden = true;
+        document.getElementById('fold-button').hidden = true;
+        document.getElementById('restart-button').hidden = true;
+
+        const readyBtn = document.getElementById('ready-button');
+        if (readyBtn) {
+            readyBtn.hidden = !hasCountdown;
+            readyBtn.disabled = !data.can_ready;
+            readyBtn.textContent = data.can_ready ? 'Sẵn sàng' : 'Đã sẵn sàng ✓';
+        }
+
+        turn.textContent = hasCountdown
+            ? 'Chuẩn bị ván mới'
+            : 'Đang chờ thêm người chơi';
+
+        if (hasCountdown) {
+            const countdownEl = document.createElement('div');
+            countdownEl.className = 'ready-countdown-center';
+            countdownEl.textContent = Number(data.ready_seconds_left) + 's';
+            currentPlay.appendChild(countdownEl);
+        }
+
         const waitBetBox = document.createElement('div');
         waitBetBox.className = 'play-owner';
-        waitBetBox.textContent = 'MỨC CƯỢC SÀN: ' + anteAmount.toLocaleString() + ' xu';
+        waitBetBox.textContent = hasCountdown
+            ? 'SẴN SÀNG: ' + (data.ready_user_ids?.length || 0) + '/' + (data.ready_required || 2) + ' · Sàn ' + anteAmount.toLocaleString() + ' xu'
+            : 'MỨC CƯỢC SÀN: ' + anteAmount.toLocaleString() + ' xu';
         currentPlay.appendChild(waitBetBox);
+
+        document.getElementById('game-message').textContent = data.message || '';
         status.innerHTML = '<strong>' + escapeHtml(data.message || 'Đang chờ người chơi') + '</strong><p>Tiền sàn: ' + anteAmount.toLocaleString() + ' xu · Chất khi hòa: ' + suitOrderLabel(data.suit_order) + '</p>';
         return;
     }
 
+    document.getElementById('ready-button').hidden = true;
+    document.getElementById('call-button').hidden = false;
+    document.getElementById('raise-button').hidden = false;
+    document.getElementById('all-in-button').hidden = false;
+    document.getElementById('fold-button').hidden = false;
     controls.hidden = false;
     const isMyTurn = Number(data.turn_user_id) === Number(data.current_user_id);
     turn.textContent = data.status === 'finished'
@@ -449,6 +524,7 @@ document.querySelectorAll('.bet-preset').forEach(btn => {
     });
 });
 
+document.getElementById('ready-button').addEventListener('click', () => performAction('ready'));
 document.getElementById('call-button').addEventListener('click', () => performAction('call'));
 document.getElementById('raise-button').addEventListener('click', () => {
     const raiseAmount = Math.max(minimumRaise, Number(raiseInputEl?.value || minimumRaise));
@@ -459,7 +535,29 @@ document.getElementById('all-in-button').addEventListener('click', () => perform
 document.getElementById('restart-button').addEventListener('click', () => performAction('restart'));
 
 refreshRoom();
-setInterval(refreshRoom, 1500);
+setInterval(refreshRoom, 1000);
+
+const rulesModal = document.getElementById('rules-modal');
+const openRulesBtn = document.getElementById('open-rules-btn');
+const closeRulesBtn = document.getElementById('close-rules-btn');
+
+if (openRulesBtn && rulesModal) {
+    openRulesBtn.addEventListener('click', () => {
+        rulesModal.hidden = false;
+    });
+}
+if (closeRulesBtn && rulesModal) {
+    closeRulesBtn.addEventListener('click', () => {
+        rulesModal.hidden = true;
+    });
+}
+if (rulesModal) {
+    rulesModal.addEventListener('click', event => {
+        if (event.target === rulesModal) {
+            rulesModal.hidden = true;
+        }
+    });
+}
 </script>
 @endpush
 @endif

@@ -31,6 +31,7 @@ Route::redirect('/games/tien-len', '/games/cao-to');
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/lobby', [LobbyController::class, 'index'])->name('lobby');
+    Route::get('/lobby/rooms', [LobbyController::class, 'rooms'])->name('lobby.rooms');
     Route::post('/lobby/rooms', [LobbyController::class, 'createRoom'])->name('lobby.rooms.store');
     Route::get('/notifications/coins', [NotificationController::class, 'coins'])->name('notifications.coins');
     Route::post('/notifications/coins/read', [NotificationController::class, 'markCoinsRead'])->name('notifications.coins.read');

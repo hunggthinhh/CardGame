@@ -195,5 +195,33 @@ const savedLobbyTarget = sessionStorage.getItem(lobbyStorageKey);
 if (savedLobbyTarget && lobbyNavButtons.some(btn => btn.dataset.target === savedLobbyTarget)) {
     setLobbySection(savedLobbyTarget);
 }
+
+const lobbyRoomsUrl = @json(route('lobby.rooms'));
+async function refreshLobbyRooms() {
+    try {
+        const res = await fetch(lobbyRoomsUrl, {
+            headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!Array.isArray(data.rooms)) return;
+
+        const roomMap = new Map(data.rooms.map(r => [r.room_code, r]));
+        roomItems.forEach(item => {
+            const href = item.getAttribute('href') || '';
+            const match = href.match(/code=([A-Za-z0-9]+)/);
+            if (!match) return;
+            const info = roomMap.get(match[1]);
+            const countEl = item.querySelector('b');
+            if (info && countEl) {
+                countEl.textContent = info.player_count + '/' + info.max_players + ' người';
+            }
+        });
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+setInterval(refreshLobbyRooms, 2000);
 </script>
 @endpush

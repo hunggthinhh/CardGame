@@ -20,7 +20,14 @@
 .link-btn{background:none;border:0;padding:0;color:var(--gold);cursor:pointer;font-weight:600}
 .coin-adjust-form{display:flex;gap:6px;align-items:center}
 .coin-input{width:110px;padding:6px 8px;border:1px solid #554351;border-radius:8px;background:#110e14;color:white;font-size:12px}
-.admin-menubar{margin-top:24px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.admin-shell{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 72px);align-items:start}
+.admin-sidebar-flush{position:sticky;top:0;min-height:calc(100vh - 72px);padding:24px 16px;border-right:1px solid var(--line);background:var(--panel)}
+.admin-sidebar-flush .admin-nav{display:grid;gap:8px}
+.admin-sidebar-flush .admin-nav-btn{width:100%;text-align:left}
+.admin-content{padding:32px max(3vw,24px);min-width:0}
+.admin-content .admin-main{margin-top:24px}
+.admin-content .admin-main .admin-panel:first-child{margin-top:0}
+@media(max-width:900px){.admin-shell{grid-template-columns:1fr}.admin-sidebar-flush{position:static;min-height:auto;border-right:0;border-bottom:1px solid var(--line)}.admin-sidebar-flush .admin-nav{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
 .admin-nav{display:flex;flex-wrap:wrap;gap:8px}
 .admin-nav-btn{padding:10px 14px;border:1px solid #493744;border-radius:10px;background:#110e14;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
 .admin-nav-btn:hover{border-color:var(--gold)}
@@ -57,6 +64,13 @@
 .bell-unread-dot{width:7px;height:7px;border-radius:999px;background:#d93848;display:inline-block}
 .bell-item-desc{color:var(--muted);margin-top:3px;line-height:1.4}
 .table-btn.deposit{border-color:#26735a;background:#173d32;color:#c9ffe9}
+.game-buttons button[hidden]{display:none}
+.ready-countdown-center{font-size:38px;font-weight:800;color:var(--gold);line-height:1;padding:10px 22px;border-radius:999px;border:2px solid var(--gold);background:#1b1720cc;box-shadow:0 8px 24px #0008}
+.game-rules-img{width:100%;height:auto;display:block;border-radius:18px;box-shadow:0 14px 36px #0008}
+.rules-modal{position:fixed;inset:0;z-index:80;background:#000b;display:grid;place-items:center;padding:20px}
+.rules-modal[hidden]{display:none}
+.rules-modal-card{position:relative;width:min(380px,92vw);max-height:90vh;overflow-y:auto}
+.rules-modal-close{position:absolute;top:10px;right:10px;z-index:2;width:32px;height:32px;border:1px solid #6a5964;border-radius:999px;background:#1b1720ee;color:#fff;font-size:15px;font-weight:800;cursor:pointer;display:grid;place-items:center}
 .coin-toast{position:fixed;top:84px;right:24px;z-index:70;padding:12px 16px;border-radius:12px;font-size:13px;font-weight:700;box-shadow:0 12px 30px #000a;border:1px solid var(--line);background:#1b1720;color:#fff}
 .coin-toast.plus{border-color:#26735a;background:#173d32;color:#c9ffe9}
 .coin-toast.minus{border-color:#7d2438;background:#51202b;color:#ffd7df}

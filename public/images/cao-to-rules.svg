@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 520" width="360" height="520">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#241a24"/>
+      <stop offset="100%" stop-color="#17121b"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5d58c"/>
+      <stop offset="100%" stop-color="#c58b3f"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="520" rx="18" fill="url(#bgGrad)" stroke="#493744" stroke-width="2"/>
+  <text x="180" y="34" text-anchor="middle" fill="#e9bd68" font-family="Arial, sans-serif" font-size="13" font-weight="800" letter-spacing="2">LUẬT CHƠI CÀO TỐ 3 LÁ</text>
+  <line x1="24" y1="48" x2="336" y2="48" stroke="#493744" stroke-width="1"/>
+
+  <!-- 1. Sáp -->
+  <rect x="20" y="64" width="320" height="72" rx="12" fill="#110e14" stroke="#554351"/>
+  <text x="34" y="88" fill="#f5d58c" font-family="Arial, sans-serif" font-size="14" font-weight="800">1. SÁP (Mạnh nhất)</text>
+  <text x="34" y="108" fill="#b9aeb9" font-family="Arial, sans-serif" font-size="12">3 lá giống nhau (A &gt; K &gt; ... &gt; 2)</text>
+  <rect x="242" y="76" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="255" y="100" text-anchor="middle" fill="#17131a" font-family="Arial, sans-serif" font-size="12" font-weight="800">A♠</text>
+  <rect x="272" y="76" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="285" y="100" text-anchor="middle" fill="#b52238" font-family="Arial, sans-serif" font-size="12" font-weight="800">A♥</text>
+  <rect x="302" y="76" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="315" y="100" text-anchor="middle" fill="#b52238" font-family="Arial, sans-serif" font-size="12" font-weight="800">A♦</text>
+
+  <!-- 2. Liêng -->
+  <rect x="20" y="148" width="320" height="72" rx="12" fill="#110e14" stroke="#554351"/>
+  <text x="34" y="172" fill="#f5d58c" font-family="Arial, sans-serif" font-size="14" font-weight="800">2. LIÊNG</text>
+  <text x="34" y="192" fill="#b9aeb9" font-family="Arial, sans-serif" font-size="12">3 lá liên tiếp (Q-K-A &gt; ... &gt; A-2-3)</text>
+  <rect x="242" y="160" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="255" y="184" text-anchor="middle" fill="#17131a" font-family="Arial, sans-serif" font-size="12" font-weight="800">Q♣</text>
+  <rect x="272" y="160" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="285" y="184" text-anchor="middle" fill="#b52238" font-family="Arial, sans-serif" font-size="12" font-weight="800">K♦</text>
+  <rect x="302" y="160" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="315" y="184" text-anchor="middle" fill="#b52238" font-family="Arial, sans-serif" font-size="12" font-weight="800">A♥</text>
+
+  <!-- 3. Ảnh / Ba Tây -->
+  <rect x="20" y="232" width="320" height="72" rx="12" fill="#110e14" stroke="#554351"/>
+  <text x="34" y="256" fill="#f5d58c" font-family="Arial, sans-serif" font-size="14" font-weight="800">3. ẢNH (BA TÂY)</text>
+  <text x="34" y="276" fill="#b9aeb9" font-family="Arial, sans-serif" font-size="12">Cả 3 lá đều là J, Q hoặc K</text>
+  <rect x="242" y="244" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="255" y="268" text-anchor="middle" fill="#17131a" font-family="Arial, sans-serif" font-size="12" font-weight="800">J♠</text>
+  <rect x="272" y="244" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="285" y="268" text-anchor="middle" fill="#17131a" font-family="Arial, sans-serif" font-size="12" font-weight="800">J♣</text>
+  <rect x="302" y="244" width="26" height="38" rx="4" fill="#fffaf0" stroke="#d5c8bb"/><text x="315" y="268" text-anchor="middle" fill="#b52238" font-family="Arial, sans-serif" font-size="12" font-weight="800">K♥</text>
+
+  <!-- 4. Điểm -->
+  <rect x="20" y="316" width="320" height="76" rx="12" fill="#110e14" stroke="#554351"/>
+  <text x="34" y="340" fill="#f5d58c" font-family="Arial, sans-serif" font-size="14" font-weight="800">4. ĐIỂM (9 nút cao nhất → 0 nút)</text>
+  <text x="34" y="360" fill="#b9aeb9" font-family="Arial, sans-serif" font-size="12">A = 1 · 2–9 = số nút · 10/J/Q/K = 0</text>
+  <text x="34" y="378" fill="#e8dce4" font-family="Arial, sans-serif" font-size="11">Ví dụ: 9 + 10 + A = 10 → 0 nút (Bù)</text>
+
+  <!-- 5. So chất & Vòng tố -->
+  <rect x="20" y="404" width="320" height="96" rx="12" fill="#1b141e" stroke="#6a4b5d"/>
+  <text x="34" y="428" fill="url(#goldGrad)" font-family="Arial, sans-serif" font-size="13" font-weight="800">QUY TẮC TỐ &amp; SO BÀI</text>
+  <text x="34" y="448" fill="#e8dce4" font-family="Arial, sans-serif" font-size="12">• Có 15 giây bấm Sẵn sàng trước khi chia bài.</text>
+  <text x="34" y="468" fill="#e8dce4" font-family="Arial, sans-serif" font-size="12">• Theo / Tố thêm / Tất tay / Úp bỏ theo lượt.</text>
+  <text x="34" y="488" fill="#e8dce4" font-family="Arial, sans-serif" font-size="12">• Bằng điểm: so lá lớn nhất &amp; chất của bàn.</text>
+</svg>
