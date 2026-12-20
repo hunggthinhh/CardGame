@@ -32,7 +32,7 @@
             <div>
                 <span class="game-tag">PHỔ BIẾN</span>
                 <h2>Cào Tố 3 lá</h2>
-                <p>Game bài 52 lá · 2–4 người · Tố & So nút</p>
+                <p>Game Liêng 52 lá · 2–6 người · Tố một vòng</p>
                 <a class="btn btn-primary" href="{{ route('cao_to.index', ['random' => 1]) }}">Vào game</a>
             </div>
         </article>
@@ -63,10 +63,21 @@
                     <option value="2">2 người</option>
                     <option value="3">3 người</option>
                     <option value="4" selected>4 người</option>
+                    <option value="5">5 người</option>
+                    <option value="6">6 người</option>
                 </select>
+            </label>
+            <label>Tiền sàn mỗi ván
+                <input type="number" name="ante" value="{{ old('ante', 1000) }}" min="1" max="1000000000" required>
             </label>
             <label>Xu tối thiểu
                 <input type="number" name="min_coins" value="{{ old('min_coins', 1000) }}" min="0" required>
+            </label>
+            <label>Thứ tự chất khi hòa
+                <select name="suit_order">
+                    <option value="DHCS" @selected(old('suit_order', 'DHCS') === 'DHCS')>Rô &gt; Cơ &gt; Chuồn &gt; Bích</option>
+                    <option value="HDCS" @selected(old('suit_order') === 'HDCS')>Cơ &gt; Rô &gt; Chuồn &gt; Bích</option>
+                </select>
             </label>
             <label>Mật khẩu phòng (để trống nếu công khai)
                 <input type="password" name="room_password" maxlength="50" placeholder="Không bắt buộc" autocomplete="new-password">
@@ -100,7 +111,7 @@
                     >
                         <span>
                             <strong>{{ $room->hasPassword() ? '🔒 ' : '' }}{{ $room->room_name }}</strong>
-                            <small>Mã {{ $room->room_code }} · Sàn {{ number_format($room->min_coins) }} xu</small>
+                            <small>Mã {{ $room->room_code }} · Sàn {{ number_format($room->ante) }} xu</small>
                         </span>
                         <b>{{ $room->room_players_count }}/{{ $room->max_players }} người</b>
                     </a>
@@ -112,7 +123,7 @@
 
     <section class="notice">
         <strong>Nền tảng Laravel</strong>
-        <p>Người chơi vào bàn bằng mã phòng do Admin cung cấp. Hỗ trợ chơi Cào Tố 3 lá đồng bộ giữa các người chơi và lưu lịch sử ván đấu.</p>
+        <p>Chơi Liêng 3 lá, tố trong một vòng, có Tất tay, quỹ phụ khi hết xu và lưu lịch sử ván đấu.</p>
     </section>
 </main>
 @endsection

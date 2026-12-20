@@ -243,10 +243,21 @@
                             <option value="2">2 người</option>
                             <option value="3">3 người</option>
                             <option value="4" selected>4 người</option>
+                            <option value="5">5 người</option>
+                            <option value="6">6 người</option>
                         </select>
+                    </label>
+                    <label>Tiền sàn mỗi ván
+                        <input type="number" name="ante" value="{{ old('ante', 1000) }}" min="1" max="1000000000" required>
                     </label>
                     <label>Xu tối thiểu
                         <input type="number" name="min_coins" value="{{ old('min_coins', 0) }}" min="0" required>
+                    </label>
+                    <label>Thứ tự chất khi hòa
+                        <select name="suit_order">
+                            <option value="DHCS" @selected(old('suit_order', 'DHCS') === 'DHCS')>Rô &gt; Cơ &gt; Chuồn &gt; Bích</option>
+                            <option value="HDCS" @selected(old('suit_order') === 'HDCS')>Cơ &gt; Rô &gt; Chuồn &gt; Bích</option>
+                        </select>
                     </label>
                     <label>Mật khẩu phòng (để trống nếu công khai)
                         <input type="password" name="room_password" maxlength="50" placeholder="Không bắt buộc" autocomplete="new-password">
@@ -269,6 +280,7 @@
                                 <th>Mã phòng</th>
                                 <th>Tên phòng</th>
                                 <th>Người</th>
+                                <th>Tiền sàn</th>
                                 <th>Trạng thái</th>
                                 <th>Hành động</th>
                             </tr>
@@ -279,6 +291,7 @@
                                     <td><strong class="room-code">{{ $room->room_code }}</strong></td>
                                     <td>{{ $room->hasPassword() ? '🔒 ' : '' }}{{ $room->room_name }}</td>
                                     <td>{{ $room->room_players_count }} / {{ $room->max_players }}</td>
+                                    <td>{{ number_format($room->ante) }} xu</td>
                                     <td>
                                         {{ $room->status === 'waiting' ? 'Đang chờ' : ($room->status === 'playing' ? 'Đang chơi' : 'Đã đóng') }}
                                     </td>
