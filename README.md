@@ -50,4 +50,23 @@ docker compose up -d --build
 docker compose exec app php artisan migrate --force
 ```
 
+## 5. Deploy trên Vercel với Railway MySQL
+Vercel Container Runtime (Beta) có thể chạy Dockerfile ở thư mục gốc. Vercel không chạy service MySQL trong `docker-compose.yml`, vì vậy cần tạo MySQL riêng trên Railway trước khi deploy.
+
+1. Tạo một MySQL service trên Railway và giữ thông tin kết nối riêng tư.
+2. Import repository trên Vercel. Nếu Vercel không tự nhận diện Dockerfile, chọn Framework Preset `Container`.
+3. Thêm các environment variables trong Vercel Project Settings:
+   - `APP_ENV=production`
+   - `APP_DEBUG=false`
+   - `APP_KEY`: tạo bằng `php artisan key:generate --show`; không commit giá trị này.
+   - `APP_URL`: URL production của ứng dụng.
+   - `APP_TIMEZONE=Asia/Ho_Chi_Minh`
+   - `DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`: lấy từ Railway MySQL.
+   - `SESSION_DRIVER=database`, `CACHE_STORE=database`
+   - `ADMIN_USERNAME` và `ADMIN_PASSWORD`: dùng thông tin quản trị mạnh, riêng cho production.
+4. Chạy `php artisan migrate --force` một lần, trỏ kết nối MySQL tới Railway để tạo/cập nhật schema trước khi dùng ứng dụng.
+5. Redeploy và kiểm tra đăng nhập, tạo phòng, nạp/rút xu. Không dùng chung MySQL service local trong Docker Compose làm production database.
+
+Session và cache được lưu vào MySQL bằng các bảng do migration tạo, tránh phụ thuộc vào filesystem tạm của container. Mọi thông tin nhạy cảm phải được nhập trực tiếp vào Vercel/Railway, không commit vào Git.
+
 # CardGame

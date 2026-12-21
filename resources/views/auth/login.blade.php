@@ -6,9 +6,7 @@
 @section('content')
 <main class="auth-card">
     <div class="brand-mark">♠</div>
-    <p class="eyebrow">SẢNH GAME GIẢI TRÍ</p>
     <h1>Chào mừng trở lại</h1>
-    <p class="muted">Đăng nhập để vào sảnh chơi.</p>
 
     @if ($errors->any())
         <div class="alert">{{ $errors->first() }}</div>

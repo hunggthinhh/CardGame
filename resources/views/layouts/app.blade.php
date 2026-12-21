@@ -13,30 +13,27 @@
 @stack('scripts')
 <script>
 function formatCommaNumberInput(input) {
+    const digits = input.value.replace(/\D/g, '');
+    input.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function normalizeCommaNumberInput(input) {
     const cursor = input.selectionStart ?? input.value.length;
     const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
     const digits = input.value.replace(/\D/g, '');
-    const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    input.value = formatted;
-
-    let nextCursor = 0;
-    let digitsAtCursor = 0;
-    while (nextCursor < formatted.length && digitsAtCursor < digitsBeforeCursor) {
-        if (formatted[nextCursor] !== ',') {
-            digitsAtCursor++;
-        }
-        nextCursor++;
-    }
-    if (formatted[nextCursor] === ',') {
-        nextCursor++;
-    }
+    input.value = digits;
+    const nextCursor = Math.min(digitsBeforeCursor, digits.length);
     input.setSelectionRange(nextCursor, nextCursor);
 }
 
-document.querySelectorAll('[data-comma-number]').forEach(input => {
-    input.value = input.value.replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    input.addEventListener('input', () => formatCommaNumberInput(input));
-});
+function initializeCommaNumberInput(input) {
+    formatCommaNumberInput(input);
+    input.addEventListener('focus', () => normalizeCommaNumberInput(input));
+    input.addEventListener('input', () => normalizeCommaNumberInput(input));
+    input.addEventListener('blur', () => formatCommaNumberInput(input));
+}
+
+document.querySelectorAll('[data-comma-number]').forEach(initializeCommaNumberInput);
 
 document.querySelectorAll('form').forEach(form => {
     form.addEventListener('submit', () => {

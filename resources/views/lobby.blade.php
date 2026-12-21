@@ -4,7 +4,7 @@
 
 @section('content')
 <header class="topbar">
-    <a class="brand" href="{{ route('lobby') }}"><span>♠</span> CARD<span class="gold">GAME</span></a>
+    <a class="brand" href="{{ route('lobby') }}" aria-label="Sảnh game"><span>♠</span></a>
     <div class="user-menu">
         <span>{{ $user->display_name }}</span>
         <b id="user-coins">🪙 {{ number_format($user->coins) }}</b>

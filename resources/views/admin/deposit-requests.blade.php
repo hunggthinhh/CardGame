@@ -4,7 +4,7 @@
 
 @section('content')
 <header class="topbar">
-    <a class="brand" href="{{ route('admin.home') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
+    <a class="brand" href="{{ route('admin.home') }}" aria-label="Trang quản trị"><span>♠</span> ADMIN</a>
     <div class="user-menu">
         <a class="table-btn" href="{{ route('admin.dashboard') }}">Quản lý</a>
         <a class="table-btn" href="{{ route('admin.home') }}">Tổng quan</a>

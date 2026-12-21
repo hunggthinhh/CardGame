@@ -4,7 +4,7 @@
 
 @section('content')
 <header class="topbar">
-    <a class="brand" href="{{ route('admin.home') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
+    <a class="brand" href="{{ route('admin.home') }}" aria-label="Trang quản trị"><span>♠</span> ADMIN</a>
     <div class="user-menu">
         @include('partials.coin-bell')
         <form method="post" action="{{ route('logout') }}" class="inline-form">
