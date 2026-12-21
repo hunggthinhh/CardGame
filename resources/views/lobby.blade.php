@@ -9,7 +9,7 @@
         <span>{{ $user->display_name }}</span>
         <b id="user-coins">🪙 {{ number_format($user->coins) }}</b>
         @if ($user->hasAnyAdminPermission())
-            <a href="{{ route('admin.dashboard') }}">Quản trị</a>
+            <a href="{{ route('admin.home') }}">Quản trị</a>
         @endif
         @include('partials.coin-bell')
         <form method="post" action="{{ route('logout') }}" class="inline-form">
@@ -41,14 +41,102 @@
     @if ($errors->any())
         <div class="alert">{{ $errors->first() }}</div>
     @endif
+    @if (session('success'))
+        <div class="success">{{ session('success') }}</div>
+    @endif
+    @if (session('warning'))
+        <div class="alert">{{ session('warning') }}</div>
+    @endif
 
     <aside class="admin-menubar" aria-label="Menu sảnh game">
         <nav class="admin-nav">
             <button type="button" class="admin-nav-btn lobby-nav-btn active" data-target="all">Tất cả</button>
+            <button type="button" class="admin-nav-btn lobby-nav-btn" data-target="coin-deposit">Nạp xu</button>
+            <button type="button" class="admin-nav-btn lobby-nav-btn" data-target="coin-withdrawal">Rút xu</button>
             <button type="button" class="admin-nav-btn lobby-nav-btn" data-target="create-room">Tạo phòng Cào Tố mới</button>
             <button type="button" class="admin-nav-btn lobby-nav-btn" data-target="join-room">Vào phòng Cào Tố bằng mã ({{ $activeRooms->count() }})</button>
         </nav>
     </aside>
+
+    <section class="admin-panel" data-lobby-section="coin-deposit">
+        <h2>Yêu cầu nạp xu</h2>
+        <p class="muted">Gửi số xu cần nạp và số điện thoại. Quản trị viên sẽ liên hệ bạn để xác nhận.</p>
+        <form method="post" action="{{ route('coin-deposit-requests.store') }}" class="admin-form">
+            @csrf
+            <label>Số xu cần nạp
+                <input type="text" name="amount" inputmode="numeric" data-comma-number value="{{ old('amount') }}" required autocomplete="off">
+            </label>
+            <label>Số điện thoại liên hệ
+                <input type="tel" name="phone" value="{{ old('phone') }}" required maxlength="20" autocomplete="tel" placeholder="Ví dụ: 09xxxxxxxx">
+            </label>
+            <button class="btn btn-primary" type="submit">Gửi yêu cầu</button>
+        </form>
+
+        @if ($depositRequests->isNotEmpty())
+            <div class="table-wrap">
+                <table class="admin-table">
+                    <thead>
+                    <tr>
+                        <th>Thời gian</th>
+                        <th>Số xu</th>
+                        <th>Trạng thái</th>
+                        <th>Ghi chú quản trị</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach ($depositRequests as $depositRequest)
+                        <tr>
+                            <td>{{ $depositRequest->created_at?->format('d/m/Y H:i') }}</td>
+                            <td>{{ number_format($depositRequest->amount) }}</td>
+                            <td>{{ match ($depositRequest->status) { 'approved' => 'Đã duyệt', 'rejected' => 'Đã từ chối', default => 'Đang chờ' } }}</td>
+                            <td>{{ $depositRequest->review_note ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+
+    <section class="admin-panel" data-lobby-section="coin-withdrawal">
+        <h2>Yêu cầu rút xu</h2>
+        <p class="muted">Số dư hiện tại: {{ number_format($user->coins) }} xu. Xu chỉ bị trừ khi quản trị viên duyệt yêu cầu.</p>
+        <form method="post" action="{{ route('coin-withdrawal-requests.store') }}" class="admin-form">
+            @csrf
+            <label>Số xu cần rút
+                <input type="text" name="amount" inputmode="numeric" data-comma-number value="{{ old('amount') }}" required autocomplete="off">
+            </label>
+            <label>Số điện thoại liên hệ
+                <input type="tel" name="phone" value="{{ old('phone') }}" required maxlength="20" autocomplete="tel" placeholder="Ví dụ: 09xxxxxxxx">
+            </label>
+            <button class="btn btn-primary" type="submit">Gửi yêu cầu rút</button>
+        </form>
+
+        @if ($withdrawalRequests->isNotEmpty())
+            <div class="table-wrap">
+                <table class="admin-table">
+                    <thead>
+                    <tr>
+                        <th>Thời gian</th>
+                        <th>Số xu</th>
+                        <th>Trạng thái</th>
+                        <th>Ghi chú quản trị</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach ($withdrawalRequests as $withdrawalRequest)
+                        <tr>
+                            <td>{{ $withdrawalRequest->created_at?->format('d/m/Y H:i') }}</td>
+                            <td>{{ number_format($withdrawalRequest->amount) }}</td>
+                            <td>{{ match ($withdrawalRequest->status) { 'approved' => 'Đã duyệt', 'rejected' => 'Đã từ chối', default => 'Đang chờ' } }}</td>
+                            <td>{{ $withdrawalRequest->review_note ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
 
     <section class="admin-panel" data-lobby-section="create-room">
         <h2>Tạo phòng Cào Tố mới</h2>
@@ -68,10 +156,10 @@
                 </select>
             </label>
             <label>Tiền sàn mỗi ván
-                <input type="number" name="ante" value="{{ old('ante', 1000) }}" min="1" max="1000000000" required>
+                <input type="text" name="ante" inputmode="numeric" data-comma-number value="{{ old('ante', 1000) }}" required autocomplete="off">
             </label>
             <label>Xu tối thiểu
-                <input type="number" name="min_coins" value="{{ old('min_coins', 1000) }}" min="0" required>
+                <input type="text" name="min_coins" inputmode="numeric" data-comma-number value="{{ old('min_coins', 1000) }}" required autocomplete="off">
             </label>
             <label>Thứ tự chất khi hòa
                 <select name="suit_order">

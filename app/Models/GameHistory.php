@@ -20,6 +20,8 @@ class GameHistory extends Model
         'game_type',
         'winner_id',
         'summary',
+        'pot_amount',
+        'commission_amount',
     ];
 
     /**
@@ -30,6 +32,8 @@ class GameHistory extends Model
         return [
             'room_id' => 'integer',
             'winner_id' => 'integer',
+            'pot_amount' => 'integer',
+            'commission_amount' => 'integer',
             'played_at' => 'datetime',
         ];
     }

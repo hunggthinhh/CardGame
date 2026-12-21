@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\GameRoom;
 use App\Services\CaoToRoomService;
 use App\Services\DefaultTablesService;
+use App\Support\CommaSeparatedIntegerInput;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,16 @@ class LobbyController extends Controller
             'user' => $request->user(),
             'activeRooms' => $activeRooms,
             'search' => $search,
+            'depositRequests' => $request->user()
+                ->coinDepositRequests()
+                ->orderByDesc('created_at')
+                ->limit(5)
+                ->get(),
+            'withdrawalRequests' => $request->user()
+                ->coinWithdrawalRequests()
+                ->orderByDesc('created_at')
+                ->limit(5)
+                ->get(),
         ]);
     }
 
@@ -65,6 +76,8 @@ class LobbyController extends Controller
 
     public function createRoom(Request $request, CaoToRoomService $roomService): RedirectResponse
     {
+        CommaSeparatedIntegerInput::normalize($request, ['ante', 'min_coins']);
+
         $request->merge([
             'ante' => $request->input('ante') ?? max(1, (int) ($request->input('min_coins') ?: 1000)),
             'suit_order' => $request->input('suit_order') ?? 'DHCS',

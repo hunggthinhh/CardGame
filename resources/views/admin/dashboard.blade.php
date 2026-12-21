@@ -4,7 +4,7 @@
 
 @section('content')
 <header class="topbar">
-    <a class="brand" href="{{ route('lobby') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
+    <a class="brand" href="{{ route('admin.home') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
     <div class="user-menu">
         @include('partials.coin-bell')
         <form method="post" action="{{ route('logout') }}" class="inline-form">
@@ -18,12 +18,14 @@
     <aside class="admin-menubar admin-sidebar-flush" aria-label="Menu quản trị">
         <p class="eyebrow" style="margin: 0 0 14px;">MENU QUẢN LÝ</p>
         <nav class="admin-nav">
-            <button type="button" class="admin-nav-btn active" data-target="all">Tất cả mục</button>
+            <button type="button" class="admin-nav-btn active" data-target="all">Tổng quan</button>
             @if ($currentUser->hasPermission('create_user'))
                 <button type="button" class="admin-nav-btn" data-target="create-user">Tạo tài khoản</button>
             @endif
             @if ($currentUser->hasPermission('manage_players'))
                 <button type="button" class="admin-nav-btn" data-target="player-list">Danh sách người chơi ({{ $users->count() }})</button>
+                <a class="admin-nav-btn" href="{{ route('admin.deposit-requests') }}">Yêu cầu nạp (<span data-admin-request-count="deposit">{{ $pendingDepositRequests }}</span>)</a>
+                <a class="admin-nav-btn" href="{{ route('admin.withdrawal-requests') }}">Yêu cầu rút (<span data-admin-request-count="withdrawal">{{ $pendingWithdrawalRequests }}</span>)</a>
                 <button type="button" class="admin-nav-btn" data-target="coin-history">Lịch sử nạp / rút ({{ $coinTransactions->count() }})</button>
             @endif
             @if ($currentUser->hasPermission('create_room'))
@@ -43,6 +45,9 @@
 
     <div class="admin-content">
         <p class="eyebrow">ADMIN CONTROL PANEL</p>
+        @if ($currentUser->hasPermission('manage_players'))
+            @include('admin.overview-content')
+        @endif
         <h1>Quản lý tài khoản người chơi</h1>
 
         <section class="stats">
@@ -81,7 +86,7 @@
                         <input type="password" name="password" required minlength="8" autocomplete="new-password">
                     </label>
                     <label>Xu khởi tạo
-                        <input type="number" name="initial_coins" value="{{ old('initial_coins', 100000) }}" min="0" required>
+                        <input type="text" name="initial_coins" inputmode="numeric" data-comma-number value="{{ old('initial_coins', 100000) }}" required autocomplete="off">
                     </label>
                     <button class="btn btn-primary" type="submit">Cấp tài khoản</button>
                 </form>
@@ -145,7 +150,7 @@
                                     <td>
                                         <form method="post" action="{{ route('admin.users.coins', $row) }}" class="inline-form coin-adjust-form js-ajax-coins">
                                             @csrf
-                                            <input type="text" name="amount" inputmode="numeric" placeholder="Số xu" required class="coin-input coin-amount-input" autocomplete="off">
+                                            <input type="text" name="amount" inputmode="numeric" data-comma-number placeholder="Số xu" required class="coin-input coin-amount-input" autocomplete="off">
                                             <button class="table-btn deposit" type="submit" name="operation" value="deposit">Nạp</button>
                                             <button class="table-btn danger" type="submit" name="operation" value="withdraw">Rút</button>
                                         </form>
@@ -178,7 +183,10 @@
 
         @if ($currentUser->hasPermission('manage_players'))
             <section class="admin-panel" id="section-coin-history" data-admin-section="coin-history">
-                <h2>Lịch sử nạp / rút xu</h2>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                    <h2>Lịch sử nạp / rút xu</h2>
+                    <a href="{{ route('admin.coins.export') }}" id="coin-history-export" class="table-btn">Xuất Excel (.xlsx)</a>
+                </div>
                 @if ($coinTransactions->isEmpty())
                     <p class="muted">Chưa có giao dịch nạp / rút xu nào.</p>
                 @else
@@ -256,10 +264,10 @@
                         </select>
                     </label>
                     <label>Tiền sàn mỗi ván
-                        <input type="number" name="ante" value="{{ old('ante', 1000) }}" min="1" max="1000000000" required>
+                        <input type="text" name="ante" inputmode="numeric" data-comma-number value="{{ old('ante', 1000) }}" required autocomplete="off">
                     </label>
                     <label>Xu tối thiểu
-                        <input type="number" name="min_coins" value="{{ old('min_coins', 0) }}" min="0" required>
+                        <input type="text" name="min_coins" inputmode="numeric" data-comma-number value="{{ old('min_coins', 0) }}" required autocomplete="off">
                     </label>
                     <label>Thứ tự chất khi hòa
                         <select name="suit_order">
@@ -432,7 +440,7 @@
 
 @push('scripts')
 <script>
-const navButtons = [...document.querySelectorAll('.admin-nav-btn')];
+const navButtons = [...document.querySelectorAll('.admin-nav-btn[data-target]')];
 const adminSections = [...document.querySelectorAll('[data-admin-section]')];
 const storageKey = 'admin_active_section';
 
@@ -448,29 +456,6 @@ function setAdminSection(target) {
 
 navButtons.forEach(btn => {
     btn.addEventListener('click', () => setAdminSection(btn.dataset.target));
-});
-
-document.querySelectorAll('.coin-amount-input').forEach(input => {
-    input.addEventListener('input', () => {
-        const cursor = input.selectionStart ?? input.value.length;
-        const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
-        const digits = input.value.replace(/\D/g, '');
-        const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-        input.value = formatted;
-
-        let nextCursor = 0;
-        let digitsAtCursor = 0;
-        while (nextCursor < formatted.length && digitsAtCursor < digitsBeforeCursor) {
-            if (formatted[nextCursor] !== ',') {
-                digitsAtCursor++;
-            }
-            nextCursor++;
-        }
-        if (formatted[nextCursor] === ',') {
-            nextCursor++;
-        }
-        input.setSelectionRange(nextCursor, nextCursor);
-    });
 });
 
 const savedTarget = sessionStorage.getItem(storageKey);
@@ -558,6 +543,7 @@ const coinFilterDate = document.getElementById('coin-filter-date');
 const coinFilterClear = document.getElementById('coin-filter-clear');
 const coinFilterEmpty = document.getElementById('coin-filter-empty');
 const coinRows = [...document.querySelectorAll('#coin-history-body tr[data-date]')];
+const coinHistoryExport = document.getElementById('coin-history-export');
 
 function filterCoinTransactions() {
     const playerKw = (coinFilterPlayer?.value || '').trim().toLowerCase();
@@ -609,6 +595,22 @@ if (coinFilterClear) {
         coinFilterAdmin.value = '';
         coinFilterDate.value = '';
         filterCoinTransactions();
+    });
+}
+
+if (coinHistoryExport) {
+    coinHistoryExport.addEventListener('click', event => {
+        event.preventDefault();
+        const url = new URL(coinHistoryExport.href);
+        const filters = {
+            player: coinFilterPlayer?.value.trim(),
+            admin: coinFilterAdmin?.value.trim(),
+            date: coinFilterDate?.value,
+        };
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value) url.searchParams.set(key, value);
+        });
+        window.location.assign(url);
     });
 }
 

@@ -62,7 +62,7 @@
             <div class="game-message" id="game-message" role="status"></div>
             <div class="bet-controls" id="bet-controls">
                 <label class="bet-input-wrap">Tố thêm:
-                    <input type="number" id="raise-amount-input" min="1" step="100" value="1000">
+                    <input type="text" id="raise-amount-input" inputmode="numeric" data-comma-number autocomplete="off" value="1000">
                 </label>
                 <div class="bet-presets">
                     <button type="button" class="table-btn bet-preset" data-mult="1">1× sàn</button>
@@ -137,6 +137,15 @@ function cardLabel(card) {
 
 function suitOrderLabel(order) {
     return order === 'HDCS' ? 'Cơ > Rô > Chuồn > Bích' : 'Rô > Cơ > Chuồn > Bích';
+}
+
+function parseCoinAmount(value) {
+    const amount = Number(String(value).replaceAll(',', ''));
+    return Number.isFinite(amount) ? amount : 0;
+}
+
+function formatCoinAmount(value) {
+    return Number(value).toLocaleString('en-US');
 }
 
 function showError(message) {
@@ -363,10 +372,7 @@ function renderState(data) {
     const raiseInput = document.getElementById('raise-amount-input');
 
     if (raiseInput && !raiseInput.dataset.touched) {
-        raiseInput.value = String(ante);
-    }
-    if (raiseInput) {
-        raiseInput.min = String(ante);
+        raiseInput.value = formatCoinAmount(ante);
     }
     document.querySelectorAll('.bet-preset').forEach(btn => {
         btn.dataset.ante = String(ante);
@@ -376,7 +382,7 @@ function renderState(data) {
     callBtn.disabled = !canAct;
     callBtn.textContent = toCall > 0 ? 'Theo ' + toCall.toLocaleString() + ' xu' : 'Xem';
 
-    const raiseVal = Math.max(ante, Number(raiseInput?.value || ante));
+    const raiseVal = Math.max(ante, parseCoinAmount(raiseInput?.value || ante));
     const raiseButton = document.getElementById('raise-button');
     raiseButton.disabled = !canAct || Number(data.my_coins || 0) < toCall + raiseVal;
     raiseButton.textContent = 'Tố thêm';
@@ -505,8 +511,8 @@ const raiseInputEl = document.getElementById('raise-amount-input');
 if (raiseInputEl) {
     raiseInputEl.addEventListener('input', () => {
         raiseInputEl.dataset.touched = '1';
-        if (Number(raiseInputEl.value) < minimumRaise) {
-            raiseInputEl.value = String(minimumRaise);
+        if (parseCoinAmount(raiseInputEl.value) < minimumRaise) {
+            raiseInputEl.value = formatCoinAmount(minimumRaise);
         }
         document.getElementById('raise-button').textContent = 'Tố thêm';
     });
@@ -517,7 +523,7 @@ document.querySelectorAll('.bet-preset').forEach(btn => {
         const mult = Number(btn.dataset.mult || 1);
         const base = Number(btn.dataset.ante || 1000);
         if (raiseInputEl) {
-            raiseInputEl.value = String(base * mult);
+            raiseInputEl.value = formatCoinAmount(base * mult);
             raiseInputEl.dataset.touched = '1';
             document.getElementById('raise-button').textContent = 'Tố thêm';
         }
@@ -527,7 +533,7 @@ document.querySelectorAll('.bet-preset').forEach(btn => {
 document.getElementById('ready-button').addEventListener('click', () => performAction('ready'));
 document.getElementById('call-button').addEventListener('click', () => performAction('call'));
 document.getElementById('raise-button').addEventListener('click', () => {
-    const raiseAmount = Math.max(minimumRaise, Number(raiseInputEl?.value || minimumRaise));
+    const raiseAmount = Math.max(minimumRaise, parseCoinAmount(raiseInputEl?.value || minimumRaise));
     performAction('raise', raiseAmount);
 });
 document.getElementById('fold-button').addEventListener('click', () => performAction('fold'));

@@ -2,12 +2,16 @@ FROM php:8.4-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libonig-dev \
+    libpng-dev \
+    libjpeg62-turbo-dev \
+    libfreetype6-dev \
     libsqlite3-dev \
     libzip-dev \
     unzip \
     git \
     curl \
-    && docker-php-ext-install pdo_mysql pdo_sqlite mbstring bcmath zip \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install pdo_mysql pdo_sqlite mbstring bcmath zip gd \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 

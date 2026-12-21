@@ -70,9 +70,41 @@ CREATE TABLE game_history (
     game_type ENUM('tien_len','to_tom') NOT NULL,
     winner_id BIGINT UNSIGNED NULL,
     summary TEXT NULL,
+    pot_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    commission_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
     played_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_history_room FOREIGN KEY (room_id) REFERENCES game_rooms(id),
     CONSTRAINT fk_history_winner FOREIGN KEY (winner_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE coin_deposit_requests (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    amount BIGINT UNSIGNED NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by BIGINT UNSIGNED NULL,
+    review_note VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP NULL,
+    INDEX idx_coin_deposit_status_created (status, created_at),
+    CONSTRAINT fk_coin_deposit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_coin_deposit_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE coin_withdrawal_requests (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    amount BIGINT UNSIGNED NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by BIGINT UNSIGNED NULL,
+    review_note VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP NULL,
+    INDEX idx_coin_withdrawal_status_created (status, created_at),
+    CONSTRAINT fk_coin_withdrawal_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_coin_withdrawal_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE INDEX idx_users_role_status ON users(role, status);

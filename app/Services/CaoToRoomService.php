@@ -636,6 +636,47 @@ class CaoToRoomService
         GameRoom $room,
         string $message
     ): void {
+        $potAmount = max(0, (int) $state['pot']);
+        $commissionAmount = intdiv($potAmount, 20);
+        $grossPayoutTotal = array_sum($payouts);
+
+        if ($commissionAmount > 0 && $grossPayoutTotal > 0) {
+            $commissionShares = [];
+            foreach ($payouts as $userId => $amount) {
+                $commissionShares[$userId] = intdiv($amount, 20);
+            }
+
+            $remainingCommission = $commissionAmount - array_sum($commissionShares);
+            $seatOrder = [];
+            foreach ($state['players'] as $player) {
+                $seatOrder[(int) $player['id']] = (int) $player['seat_no'];
+            }
+            $commissionRecipients = array_keys($payouts);
+            usort($commissionRecipients, static function (int $left, int $right) use ($payouts, $seatOrder): int {
+                $remainderOrder = ($payouts[$right] % 20) <=> ($payouts[$left] % 20);
+
+                return $remainderOrder !== 0
+                    ? $remainderOrder
+                    : (($seatOrder[$left] ?? PHP_INT_MAX) <=> ($seatOrder[$right] ?? PHP_INT_MAX));
+            });
+
+            foreach (array_slice($commissionRecipients, 0, $remainingCommission) as $userId) {
+                $commissionShares[$userId]++;
+            }
+            foreach ($payouts as $userId => $amount) {
+                $payouts[$userId] = $amount - ($commissionShares[$userId] ?? 0);
+            }
+        } else {
+            $commissionAmount = 0;
+        }
+
+        $state['gross_pot'] = $potAmount;
+        $state['commission_amount'] = $commissionAmount;
+        $state['payouts'] = $payouts;
+        if ($commissionAmount > 0) {
+            $message .= ' Hoa hồng 5%: '.number_format($commissionAmount).' xu.';
+        }
+
         foreach ($payouts as $userId => $amount) {
             if ($amount < 1) {
                 continue;
@@ -667,6 +708,8 @@ class CaoToRoomService
             'game_type' => 'tien_len',
             'winner_id' => $winnerId,
             'summary' => $message,
+            'pot_amount' => $potAmount,
+            'commission_amount' => $commissionAmount,
         ]);
     }
 

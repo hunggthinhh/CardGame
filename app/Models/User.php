@@ -132,4 +132,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(CoinTransaction::class, 'user_id');
     }
+
+    public function coinDepositRequests(): HasMany
+    {
+        return $this->hasMany(CoinDepositRequest::class, 'user_id');
+    }
+
+    public function coinWithdrawalRequests(): HasMany
+    {
+        return $this->hasMany(CoinWithdrawalRequest::class, 'user_id');
+    }
 }

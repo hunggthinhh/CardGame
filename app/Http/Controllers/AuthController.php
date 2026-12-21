@@ -18,7 +18,7 @@ class AuthController extends Controller
         if (Auth::check()) {
             $user = Auth::user();
 
-            return redirect()->route($user->isAdmin() ? 'admin.dashboard' : 'lobby');
+            return redirect()->route($user->isAdmin() ? 'admin.home' : 'lobby');
         }
 
         return view('auth.login');
@@ -58,7 +58,7 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         return redirect()->intended(
-            route($user->isAdmin() ? 'admin.dashboard' : 'lobby')
+            route($user->isAdmin() ? 'admin.home' : 'lobby')
         );
     }
 

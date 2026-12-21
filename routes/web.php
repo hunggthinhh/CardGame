@@ -3,6 +3,8 @@
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CaoToController;
+use App\Http\Controllers\CoinDepositRequestController;
+use App\Http\Controllers\CoinWithdrawalRequestController;
 use App\Http\Controllers\LobbyController;
 use App\Http\Controllers\NotificationController;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +15,9 @@ Route::get('/', function () {
         return redirect()->route('login');
     }
 
-    return redirect()->route(Auth::user()->isAdmin() ? 'admin.dashboard' : 'lobby');
+    $user = Auth::user();
+
+    return redirect()->route($user->isAdmin() ? 'admin.home' : 'lobby');
 })->name('home');
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -35,6 +39,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/lobby/rooms', [LobbyController::class, 'createRoom'])->name('lobby.rooms.store');
     Route::get('/notifications/coins', [NotificationController::class, 'coins'])->name('notifications.coins');
     Route::post('/notifications/coins/read', [NotificationController::class, 'markCoinsRead'])->name('notifications.coins.read');
+    Route::post('/coin-deposit-requests', [CoinDepositRequestController::class, 'store'])
+        ->name('coin-deposit-requests.store');
+    Route::post('/coin-withdrawal-requests', [CoinWithdrawalRequestController::class, 'store'])
+        ->name('coin-withdrawal-requests.store');
 
     Route::prefix('/games/cao-to')->name('cao_to.')->group(function () {
         Route::get('/', [CaoToController::class, 'index'])->name('index');
@@ -44,7 +52,32 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::middleware('admin')->prefix('/admin')->name('admin.')->group(function () {
-        Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/', [AdminDashboardController::class, 'index'])->name('home');
+        Route::get('/manage', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/overview', [AdminDashboardController::class, 'overview'])
+            ->middleware('admin:manage_players')
+            ->name('overview');
+        Route::get('/coins/export', [AdminDashboardController::class, 'exportCoinTransactions'])
+            ->middleware('admin:manage_players')
+            ->name('coins.export');
+        Route::get('/deposit-requests', [CoinDepositRequestController::class, 'index'])
+            ->middleware('admin:manage_players')
+            ->name('deposit-requests');
+        Route::post('/deposit-requests/{depositRequest}/approve', [CoinDepositRequestController::class, 'approve'])
+            ->middleware('admin:manage_players')
+            ->name('deposit-requests.approve');
+        Route::post('/deposit-requests/{depositRequest}/reject', [CoinDepositRequestController::class, 'reject'])
+            ->middleware('admin:manage_players')
+            ->name('deposit-requests.reject');
+        Route::get('/withdrawal-requests', [CoinWithdrawalRequestController::class, 'index'])
+            ->middleware('admin:manage_players')
+            ->name('withdrawal-requests');
+        Route::post('/withdrawal-requests/{withdrawalRequest}/approve', [CoinWithdrawalRequestController::class, 'approve'])
+            ->middleware('admin:manage_players')
+            ->name('withdrawal-requests.approve');
+        Route::post('/withdrawal-requests/{withdrawalRequest}/reject', [CoinWithdrawalRequestController::class, 'reject'])
+            ->middleware('admin:manage_players')
+            ->name('withdrawal-requests.reject');
         Route::get('/users/{target}/coins/history', [AdminDashboardController::class, 'userCoinHistory'])
             ->middleware('admin:manage_players')
             ->name('users.coins.history');

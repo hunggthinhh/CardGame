@@ -4,7 +4,7 @@
 
 @section('content')
 <header class="topbar">
-    <a class="brand" href="{{ route('admin.dashboard') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
+    <a class="brand" href="{{ route('admin.home') }}">♠ CARD<span class="gold">GAME</span> / ADMIN</a>
     <div class="user-menu">
         <a class="table-btn" href="{{ route('admin.dashboard') }}">Quay lại quản trị</a>
         <form method="post" action="{{ route('logout') }}" class="inline-form">

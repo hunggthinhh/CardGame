@@ -18,6 +18,11 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'zalo' => [
+        'oa_access_token' => env('ZALO_OA_ACCESS_TOKEN'),
+        'admin_user_id' => env('ZALO_ADMIN_USER_ID'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

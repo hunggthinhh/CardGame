@@ -20,6 +20,11 @@ class LobbyAndRoomPasswordTest extends TestCase
         $response->assertOk();
         $response->assertSee('BAN001');
         $response->assertSee('BAN008');
+        $response->assertSee('data-target="coin-deposit"', false);
+        $response->assertSee('data-target="coin-withdrawal"', false);
+        $response->assertSee('data-lobby-section="coin-deposit"', false);
+        $response->assertSee('data-lobby-section="coin-withdrawal"', false);
+        $response->assertSee('data-comma-number', false);
         $this->assertSame(8, GameRoom::query()->where('room_code', 'like', 'BAN%')->count());
     }
 
@@ -31,12 +36,15 @@ class LobbyAndRoomPasswordTest extends TestCase
         $this->actingAs($creator)->post('/lobby/rooms', [
             'room_name' => 'Phòng Riêng Tư',
             'max_players' => 4,
-            'min_coins' => 1000,
+            'min_coins' => '1,000',
+            'ante' => '1,000',
             'room_password' => 'bi_mat_123',
         ])->assertRedirect('/games/cao-to');
 
         $room = GameRoom::query()->where('room_name', 'Phòng Riêng Tư')->firstOrFail();
         $this->assertTrue($room->hasPassword());
+        $this->assertSame(1000, $room->ante);
+        $this->assertSame(1000, $room->min_coins);
         $this->assertDatabaseHas('room_players', [
             'room_id' => $room->id,
             'user_id' => $creator->id,

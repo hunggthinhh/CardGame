@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\GameRoom;
 use App\Services\CaoToRoomService;
+use App\Support\CommaSeparatedIntegerInput;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -96,6 +97,8 @@ class CaoToController extends Controller
 
     public function action(GameRoom $room, Request $request, CaoToRoomService $roomService): JsonResponse
     {
+        CommaSeparatedIntegerInput::normalize($request, ['raise_amount']);
+
         $action = (string) $request->input('action', '');
         if (! in_array($action, ['ready', 'call', 'raise', 'fold', 'all_in', 'restart'], true)) {
             return response()

@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\CoinTransaction;
+use App\Models\CoinDepositRequest;
+use App\Models\CoinWithdrawalRequest;
 use App\Models\GameHistory;
 use App\Models\GameRoom;
 use App\Models\GameState;
 use App\Models\RoomPlayer;
 use App\Models\User;
 use App\Services\FixedAdminService;
+use App\Support\CommaSeparatedIntegerInput;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +20,10 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminDashboardController extends Controller
 {
@@ -54,6 +62,15 @@ class AdminDashboardController extends Controller
                 ->limit(50)
                 ->get()
             : collect();
+        $pendingDepositRequests = $currentUser->hasPermission('manage_players')
+            ? CoinDepositRequest::query()->where('status', 'pending')->count()
+            : 0;
+        $pendingWithdrawalRequests = $currentUser->hasPermission('manage_players')
+            ? CoinWithdrawalRequest::query()->where('status', 'pending')->count()
+            : 0;
+        $overviewData = $currentUser->hasPermission('manage_players')
+            ? $this->getOverviewData($request)
+            : [];
 
         return view('admin.dashboard', [
             'currentUser' => $currentUser,
@@ -63,8 +80,100 @@ class AdminDashboardController extends Controller
             'rooms' => $rooms,
             'histories' => $histories,
             'coinTransactions' => $coinTransactions,
+            'pendingDepositRequests' => $pendingDepositRequests,
+            'pendingWithdrawalRequests' => $pendingWithdrawalRequests,
             'permissionLabels' => User::ADMIN_PERMISSIONS,
+            'overviewAction' => route('admin.home'),
+            ...$overviewData,
         ]);
+    }
+
+    public function overview(Request $request): View
+    {
+        return view('admin.overview', [
+            'overviewAction' => route('admin.overview'),
+            ...$this->getOverviewData($request),
+        ]);
+    }
+
+    /**
+     * @return array{
+     *     period: string,
+     *     periodLabel: string,
+     *     periodCommission: int,
+     *     periodGames: int,
+     *     totalCommission: int,
+     *     topDepositors: \Illuminate\Support\Collection,
+     *     recentGames: \Illuminate\Database\Eloquent\Collection
+     * }
+     */
+    private function getOverviewData(Request $request): array
+    {
+        $validated = $request->validate([
+            'period' => ['sometimes', 'in:day,week,month'],
+        ]);
+        $period = $validated['period'] ?? 'day';
+        $now = now();
+        $periodStart = match ($period) {
+            'week' => $now->copy()->startOfWeek(Carbon::MONDAY),
+            'month' => $now->copy()->startOfMonth(),
+            default => $now->copy()->startOfDay(),
+        };
+        $periodEnd = match ($period) {
+            'week' => $periodStart->copy()->addWeek(),
+            'month' => $periodStart->copy()->addMonth(),
+            default => $periodStart->copy()->addDay(),
+        };
+        $periodLabel = match ($period) {
+            'week' => 'tuần này',
+            'month' => 'tháng này',
+            default => 'hôm nay',
+        };
+
+        $periodGamesQuery = GameHistory::query()
+            ->where('played_at', '>=', $periodStart)
+            ->where('played_at', '<', $periodEnd);
+        $periodCommission = (int) (clone $periodGamesQuery)->sum('commission_amount');
+        $periodGames = (int) (clone $periodGamesQuery)->count();
+        $totalCommission = (int) GameHistory::query()->sum('commission_amount');
+
+        $topDepositors = DB::table('coin_transactions')
+            ->join('users', 'users.id', '=', 'coin_transactions.user_id')
+            ->whereNotNull('coin_transactions.admin_id')
+            ->where('coin_transactions.amount', '>', 0)
+            ->where('coin_transactions.reason', '!=', 'Cấp xu khởi tạo khi tạo tài khoản')
+            ->where('coin_transactions.created_at', '>=', $periodStart)
+            ->where('coin_transactions.created_at', '<', $periodEnd)
+            ->select(
+                'users.id',
+                'users.username',
+                'users.display_name',
+                DB::raw('SUM(coin_transactions.amount) as total_deposited')
+            )
+            ->groupBy('users.id', 'users.username', 'users.display_name')
+            ->orderByDesc('total_deposited')
+            ->orderBy('users.id')
+            ->limit(10)
+            ->get();
+
+        $recentGames = GameHistory::query()
+            ->with(['winner:id,display_name,username', 'room:id,room_code,room_name'])
+            ->where('played_at', '>=', $periodStart)
+            ->where('played_at', '<', $periodEnd)
+            ->orderByDesc('played_at')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+
+        return [
+            'period' => $period,
+            'periodLabel' => $periodLabel,
+            'periodCommission' => $periodCommission,
+            'periodGames' => $periodGames,
+            'totalCommission' => $totalCommission,
+            'topDepositors' => $topDepositors,
+            'recentGames' => $recentGames,
+        ];
     }
 
     public function userCoinHistory(User $target): View
@@ -81,8 +190,100 @@ class AdminDashboardController extends Controller
         ]);
     }
 
+    public function exportCoinTransactions(Request $request): StreamedResponse
+    {
+        $filters = $request->validate([
+            'player' => ['nullable', 'string', 'max:100'],
+            'admin' => ['nullable', 'string', 'max:100'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $transactions = CoinTransaction::query()
+            ->with(['user:id,username,display_name', 'admin:id,username,display_name'])
+            ->whereNotNull('admin_id')
+            ->when($filters['player'] ?? null, function ($query, string $search): void {
+                $query->whereHas('user', function ($userQuery) use ($search): void {
+                    $userQuery->where(function ($nameQuery) use ($search): void {
+                        $nameQuery->where('username', 'like', "%{$search}%")
+                            ->orWhere('display_name', 'like', "%{$search}%");
+                    });
+                });
+            })
+            ->when($filters['admin'] ?? null, function ($query, string $search): void {
+                $query->whereHas('admin', function ($adminQuery) use ($search): void {
+                    $adminQuery->where(function ($nameQuery) use ($search): void {
+                        $nameQuery->where('username', 'like', "%{$search}%")
+                            ->orWhere('display_name', 'like', "%{$search}%");
+                    });
+                });
+            })
+            ->when($filters['date'] ?? null, fn ($query, string $date) => $query->whereDate('created_at', $date))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Lịch sử nạp rút');
+        $sheet->fromArray([[
+            'Mã giao dịch',
+            'Thời gian',
+            'Tài khoản người chơi',
+            'Tên người chơi',
+            'Loại giao dịch',
+            'Số xu',
+            'Số dư sau giao dịch',
+            'Lý do',
+            'Người thực hiện',
+            'Tài khoản quản trị',
+        ]], null, 'A1');
+        $sheet->getStyle('A1:J1')->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+
+        $row = 2;
+        $transactions->chunk(500, function ($batch) use ($sheet, &$row): void {
+            foreach ($batch as $transaction) {
+                $textValues = [
+                    'B' => $transaction->created_at?->format('Y-m-d H:i:s') ?? '',
+                    'C' => $transaction->user?->username ?? '',
+                    'D' => $transaction->user?->display_name ?? '',
+                    'E' => $transaction->amount > 0 ? 'Nạp' : 'Rút',
+                    'H' => $transaction->reason,
+                    'I' => $transaction->admin?->display_name ?? '',
+                    'J' => $transaction->admin?->username ?? '',
+                ];
+
+                $sheet->setCellValue("A{$row}", $transaction->id);
+                foreach ($textValues as $column => $value) {
+                    $sheet->setCellValueExplicit("{$column}{$row}", $value, DataType::TYPE_STRING);
+                }
+                $sheet->setCellValue("F{$row}", $transaction->amount);
+                $sheet->setCellValue("G{$row}", $transaction->balance_after);
+                $row++;
+            }
+        });
+
+        $lastRow = max(1, $row - 1);
+        $sheet->setAutoFilter("A1:J{$lastRow}");
+        foreach (range('A', 'J') as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
+        $sheet->getStyle("F2:G{$lastRow}")
+            ->getNumberFormat()
+            ->setFormatCode('#,##0;[Red]-#,##0');
+
+        $filename = 'lich-su-nap-rut-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->streamDownload(
+            static fn () => (new Xlsx($spreadsheet))->save('php://output'),
+            $filename,
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+        );
+    }
+
     public function createUser(Request $request): RedirectResponse
     {
+        CommaSeparatedIntegerInput::normalize($request, ['initial_coins']);
+
         $validated = $request->validate([
             'username' => ['required', 'regex:/^[a-zA-Z0-9_]{4,40}$/', 'unique:users,username'],
             'display_name' => ['required', 'string', 'min:2', 'max:60'],
@@ -208,10 +409,7 @@ class AdminDashboardController extends Controller
 
     public function adjustUserCoins(Request $request, User $target): RedirectResponse|JsonResponse
     {
-        $amountInput = $request->input('amount');
-        if (is_string($amountInput) && preg_match('/\A[0-9]{1,3}(?:,[0-9]{3})+\z/', $amountInput) === 1) {
-            $request->merge(['amount' => str_replace(',', '', $amountInput)]);
-        }
+        CommaSeparatedIntegerInput::normalize($request, ['amount']);
 
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'not_in:0'],
@@ -274,6 +472,8 @@ class AdminDashboardController extends Controller
 
     public function createRoom(Request $request): RedirectResponse
     {
+        CommaSeparatedIntegerInput::normalize($request, ['ante', 'min_coins']);
+
         $request->merge([
             'ante' => $request->input('ante') ?? max(1, (int) ($request->input('min_coins') ?: 1000)),
             'suit_order' => $request->input('suit_order') ?? 'DHCS',

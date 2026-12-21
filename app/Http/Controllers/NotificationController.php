@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CoinDepositRequest;
 use App\Models\CoinTransaction;
+use App\Models\CoinWithdrawalRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -74,12 +76,18 @@ class NotificationController extends Controller
                 ->count();
         }
 
+        $response = [
+            'coins' => $user->fresh()?->coins ?? $user->coins,
+            'unread_count' => $unreadCount,
+            'items' => $items,
+        ];
+        if ($user->hasPermission('manage_players')) {
+            $response['pending_deposit_count'] = CoinDepositRequest::query()->where('status', 'pending')->count();
+            $response['pending_withdrawal_count'] = CoinWithdrawalRequest::query()->where('status', 'pending')->count();
+        }
+
         return response()
-            ->json([
-                'coins' => $user->fresh()?->coins ?? $user->coins,
-                'unread_count' => $unreadCount,
-                'items' => $items,
-            ])
+            ->json($response)
             ->header('Cache-Control', 'no-store');
     }
 
