@@ -61,6 +61,8 @@ services:
     environment:
       PMA_HOST: db
       PMA_PORT: 3306
+      PMA_USER: ${DB_USER:-cardgame_user}
+      PMA_PASSWORD: ${DB_PASSWORD:-change_this_db_password}
       UPLOAD_LIMIT: 32M
     depends_on:
       db:

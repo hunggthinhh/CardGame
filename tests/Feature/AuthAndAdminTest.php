@@ -94,10 +94,16 @@ class AuthAndAdminTest extends TestCase
         $this->assertTrue(Hash::check('NewPass@999', $player->password_hash));
 
         $this->post("/admin/users/{$player->id}/coins", [
-            'amount' => 25000,
+            'amount' => '25,000',
             'operation' => 'deposit',
             'reason' => 'Thưởng sự kiện',
         ])->assertRedirect('/admin');
+        $this->assertSame(75000, $player->fresh()->coins);
+
+        $this->post("/admin/users/{$player->id}/coins", [
+            'amount' => '25,00',
+            'operation' => 'deposit',
+        ])->assertSessionHasErrors('amount');
         $this->assertSame(75000, $player->fresh()->coins);
 
         $this->post("/admin/users/{$player->id}/coins", [
@@ -199,6 +205,36 @@ class AuthAndAdminTest extends TestCase
         // Cannot delete fixed admin
         $this->post("/admin/users/{$admin->id}/delete")->assertSessionHasErrors('admin');
         $this->assertDatabaseHas('users', ['id' => $admin->id]);
+    }
+
+    public function test_admin_can_view_a_players_paginated_coin_history(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $player = User::factory()->create(['coins' => 100000]);
+
+        foreach (range(1, 26) as $number) {
+            CoinTransaction::query()->create([
+                'user_id' => $player->id,
+                'admin_id' => $admin->id,
+                'amount' => 100,
+                'balance_after' => 100000 + ($number * 100),
+                'reason' => "History record {$number}.",
+                'created_at' => now()->subMinutes($number),
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.coins.history', $player))
+            ->assertOk()
+            ->assertViewHas('transactions', fn ($transactions) => $transactions->total() === 26
+                && $transactions->count() === 25)
+            ->assertSee('History record 26.')
+            ->assertDontSee('History record 1.');
+
+        $this->get(route('admin.users.coins.history', $player).'?page=2')
+            ->assertOk()
+            ->assertSee('History record 1.')
+            ->assertDontSee('History record 26.');
     }
 
     public function test_admin_can_assign_partial_permissions_to_staff_user(): void

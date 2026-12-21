@@ -45,6 +45,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('admin')->prefix('/admin')->name('admin.')->group(function () {
         Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/users/{target}/coins/history', [AdminDashboardController::class, 'userCoinHistory'])
+            ->middleware('admin:manage_players')
+            ->name('users.coins.history');
         Route::post('/users', [AdminDashboardController::class, 'createUser'])
             ->middleware('admin:create_user')
             ->name('users.store');

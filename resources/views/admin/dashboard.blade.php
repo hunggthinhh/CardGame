@@ -145,7 +145,7 @@
                                     <td>
                                         <form method="post" action="{{ route('admin.users.coins', $row) }}" class="inline-form coin-adjust-form js-ajax-coins">
                                             @csrf
-                                            <input type="number" name="amount" min="1" placeholder="Số xu" required class="coin-input">
+                                            <input type="text" name="amount" inputmode="numeric" placeholder="Số xu" required class="coin-input coin-amount-input" autocomplete="off">
                                             <button class="table-btn deposit" type="submit" name="operation" value="deposit">Nạp</button>
                                             <button class="table-btn danger" type="submit" name="operation" value="withdraw">Rút</button>
                                         </form>
@@ -159,6 +159,7 @@
                                                     {{ $row->isActive() ? 'Khóa' : 'Mở khóa' }}
                                                 </button>
                                             </form>
+                                            <a class="table-btn" href="{{ route('admin.users.coins.history', $row) }}">Lịch sử xu</a>
                                             <form method="post" action="{{ route('admin.users.delete', $row) }}" class="inline-form js-ajax-delete-user" data-confirm="Bạn chắc chắn muốn xóa tài khoản {{ $row->username }}?">
                                                 @csrf
                                                 <button class="table-btn danger" type="submit">Xóa</button>
@@ -449,6 +450,29 @@ navButtons.forEach(btn => {
     btn.addEventListener('click', () => setAdminSection(btn.dataset.target));
 });
 
+document.querySelectorAll('.coin-amount-input').forEach(input => {
+    input.addEventListener('input', () => {
+        const cursor = input.selectionStart ?? input.value.length;
+        const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
+        const digits = input.value.replace(/\D/g, '');
+        const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        input.value = formatted;
+
+        let nextCursor = 0;
+        let digitsAtCursor = 0;
+        while (nextCursor < formatted.length && digitsAtCursor < digitsBeforeCursor) {
+            if (formatted[nextCursor] !== ',') {
+                digitsAtCursor++;
+            }
+            nextCursor++;
+        }
+        if (formatted[nextCursor] === ',') {
+            nextCursor++;
+        }
+        input.setSelectionRange(nextCursor, nextCursor);
+    });
+});
+
 const savedTarget = sessionStorage.getItem(storageKey);
 if (savedTarget && navButtons.some(btn => btn.dataset.target === savedTarget)) {
     setAdminSection(savedTarget);
@@ -618,6 +642,10 @@ document.querySelectorAll('.js-ajax-coins').forEach(form => {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         const formData = new FormData(form);
+        const amountInput = form.querySelector('input[name="amount"]');
+        if (amountInput) {
+            formData.set('amount', amountInput.value.replaceAll(',', ''));
+        }
         if (event.submitter && event.submitter.name) {
             formData.set(event.submitter.name, event.submitter.value);
         }
@@ -628,7 +656,6 @@ document.querySelectorAll('.js-ajax-coins').forEach(form => {
             if (coinsCell && typeof data.coins === 'number') {
                 coinsCell.textContent = Number(data.coins).toLocaleString();
             }
-            const amountInput = form.querySelector('input[name="amount"]');
             if (amountInput) amountInput.value = '';
             showAdminNotice(data.message);
         } catch (err) {

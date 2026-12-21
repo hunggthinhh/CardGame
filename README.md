@@ -25,7 +25,7 @@ docker compose up -d --build
 ```
 
 - Website: `http://localhost:8082` (hoặc cổng `APP_PORT` trong `.env`)
-- phpMyAdmin: `http://localhost:8083` in this setup (or the configured `PMA_PORT`).
+- phpMyAdmin: `http://localhost:8081` in this setup (or the configured `PMA_PORT`).
 
 ## 3. Tài khoản quản trị mặc định
 Cấu hình trong `.env`:

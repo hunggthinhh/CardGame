@@ -67,6 +67,20 @@ class AdminDashboardController extends Controller
         ]);
     }
 
+    public function userCoinHistory(User $target): View
+    {
+        $transactions = $target->coinTransactions()
+            ->with('admin:id,username,display_name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(25);
+
+        return view('admin.user-coin-history', [
+            'target' => $target,
+            'transactions' => $transactions,
+        ]);
+    }
+
     public function createUser(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -194,6 +208,11 @@ class AdminDashboardController extends Controller
 
     public function adjustUserCoins(Request $request, User $target): RedirectResponse|JsonResponse
     {
+        $amountInput = $request->input('amount');
+        if (is_string($amountInput) && preg_match('/\A[0-9]{1,3}(?:,[0-9]{3})+\z/', $amountInput) === 1) {
+            $request->merge(['amount' => str_replace(',', '', $amountInput)]);
+        }
+
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'not_in:0'],
             'operation' => ['nullable', 'in:deposit,withdraw'],
