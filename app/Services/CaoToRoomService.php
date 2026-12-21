@@ -637,13 +637,17 @@ class CaoToRoomService
         string $message
     ): void {
         $potAmount = max(0, (int) $state['pot']);
-        $commissionAmount = intdiv($potAmount, 20);
+        $commissionForAmount = static fn (int $amount): int => intdiv($amount, 200) * 9
+            + intdiv(($amount % 200) * 9, 200);
+        $commissionAmount = $commissionForAmount($potAmount);
         $grossPayoutTotal = array_sum($payouts);
 
         if ($commissionAmount > 0 && $grossPayoutTotal > 0) {
             $commissionShares = [];
+            $commissionRemainders = [];
             foreach ($payouts as $userId => $amount) {
-                $commissionShares[$userId] = intdiv($amount, 20);
+                $commissionShares[$userId] = $commissionForAmount($amount);
+                $commissionRemainders[$userId] = (($amount % 200) * 9) % 200;
             }
 
             $remainingCommission = $commissionAmount - array_sum($commissionShares);
@@ -652,8 +656,8 @@ class CaoToRoomService
                 $seatOrder[(int) $player['id']] = (int) $player['seat_no'];
             }
             $commissionRecipients = array_keys($payouts);
-            usort($commissionRecipients, static function (int $left, int $right) use ($payouts, $seatOrder): int {
-                $remainderOrder = ($payouts[$right] % 20) <=> ($payouts[$left] % 20);
+            usort($commissionRecipients, static function (int $left, int $right) use ($commissionRemainders, $seatOrder): int {
+                $remainderOrder = $commissionRemainders[$right] <=> $commissionRemainders[$left];
 
                 return $remainderOrder !== 0
                     ? $remainderOrder
@@ -674,7 +678,7 @@ class CaoToRoomService
         $state['commission_amount'] = $commissionAmount;
         $state['payouts'] = $payouts;
         if ($commissionAmount > 0) {
-            $message .= ' Hoa hồng 5%: '.number_format($commissionAmount).' xu.';
+            $message .= ' Hoa hồng 4,5%: '.number_format($commissionAmount).' xu.';
         }
 
         foreach ($payouts as $userId => $amount) {

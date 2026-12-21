@@ -304,7 +304,7 @@ class AuthAndAdminTest extends TestCase
             ->get(route('admin.overview'))
             ->assertOk()
             ->assertSee('Top 10 người nạp xu nhiều nhất')
-            ->assertSee('Hoa hồng được tính 5%')
+            ->assertSee('Hoa hồng được tính 4,5%')
             ->assertViewHas('topDepositors', function ($topDepositors) use ($depositors, $newPlayer, $winner): bool {
                 $topDepositorIds = $topDepositors->pluck('id')->all();
 

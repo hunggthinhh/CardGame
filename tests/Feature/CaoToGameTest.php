@@ -77,7 +77,7 @@ class CaoToGameTest extends TestCase
         $state['players'][1]['evaluation'] = ['category' => 1, 'label' => '5 nút', 'points' => 5, 'tie' => [5, 42]];
         $gameState->update(['state_json' => $state]);
 
-        // P1 raises +1000, P2 calls -> Showdown, P1 wins 3800 after 5% commission
+        // P1 raises +1000, P2 calls -> Showdown, P1 wins 3820 after 4.5% commission
         $this->actingAs($p1)->postJson("/games/cao-to/{$room->id}/action", [
             'action' => 'raise',
             'raise_amount' => '1,000',
@@ -88,13 +88,13 @@ class CaoToGameTest extends TestCase
         ])->assertOk();
 
         $this->assertSame('finished', $room->fresh()->status);
-        $this->assertSame(51800, $p1->fresh()->coins);
+        $this->assertSame(51820, $p1->fresh()->coins);
         $this->assertSame(48000, $p2->fresh()->coins);
         $this->assertDatabaseHas(GameHistory::class, [
             'room_id' => $room->id,
             'winner_id' => $p1->id,
             'pot_amount' => 4000,
-            'commission_amount' => 200,
+            'commission_amount' => 180,
         ]);
 
         // Restart starts a fresh round
@@ -191,11 +191,11 @@ class CaoToGameTest extends TestCase
         $finalState = $gameState->fresh()->state_json;
         $this->assertSame('finished', $finalState['status']);
         $this->assertTrue($finalState['players'][1]['all_in']);
-        $this->assertSame(28500, $finalState['payouts'][$p2->id]);
-        $this->assertSame(19000, $finalState['payouts'][$p1->id]);
-        $this->assertSame(49000, $p1->fresh()->coins);
-        $this->assertSame(28500, $p2->fresh()->coins);
+        $this->assertSame(28650, $finalState['payouts'][$p2->id]);
+        $this->assertSame(19100, $finalState['payouts'][$p1->id]);
+        $this->assertSame(49100, $p1->fresh()->coins);
+        $this->assertSame(28650, $p2->fresh()->coins);
         $this->assertSame(30000, $p3->fresh()->coins);
-        $this->assertSame(2500, $finalState['commission_amount']);
+        $this->assertSame(2250, $finalState['commission_amount']);
     }
 }

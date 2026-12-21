@@ -29,7 +29,7 @@
     </section>
 
     <p class="muted" style="margin-top: 14px;">
-        Hoa hồng được tính 5% trên pot sau khi hoàn trả cược không có đối thủ.
+        Hoa hồng được tính 4,5% trên pot sau khi hoàn trả cược không có đối thủ.
         Các ván trước khi bật tính năng này không có dữ liệu hoa hồng và không được ước tính lại.
     </p>
 
@@ -77,7 +77,7 @@
                         <th>Phòng</th>
                         <th>Người thắng</th>
                         <th>Pot tính phí</th>
-                        <th>Hoa hồng 5%</th>
+                        <th>Hoa hồng 4,5%</th>
                         <th>Đã trả người chơi</th>
                     </tr>
                     </thead>

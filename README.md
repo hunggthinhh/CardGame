@@ -18,7 +18,7 @@ Website game bài giải trí được nâng cấp lên **PHP Laravel 13**, sử
 - Mỗi ván chia 3 lá, sau đó có một vòng cược với theo, tố, úp bỏ và tất tay.
 - Xếp hạng: Sáp > Liêng (A-2-3 đến Q-K-A, không có K-A-2) > Ảnh > điểm.
 - Khi cược tất tay lệch mức, tiền được giải quyết qua các pot theo mức đóng góp; người đã úp không được nhận pot.
-- Dashboard tổng quan quản trị tại `/admin/overview` thống kê Top 10 người nạp xu và hoa hồng 5% mỗi ván trên pot sau khi hoàn tiền cược không có đối thủ; có thể lọc theo ngày, tuần hoặc tháng. Ván trước khi triển khai không có dữ liệu hoa hồng để thống kê.
+- Dashboard tổng quan quản trị tại `/admin/overview` thống kê Top 10 người nạp xu và hoa hồng 4,5% mỗi ván trên pot sau khi hoàn tiền cược không có đối thủ; có thể lọc theo ngày, tuần hoặc tháng. Ván trước khi triển khai không có dữ liệu hoa hồng để thống kê.
 - Lịch sử nạp/rút trong trang quản trị có thể xuất thành tệp Excel `.xlsx`; tệp được tạo từ dữ liệu mới nhất và hỗ trợ các bộ lọc người chơi, người thực hiện và ngày.
 - Người chơi gửi yêu cầu nạp xu tại sảnh; quản trị viên duyệt trong `/admin/deposit-requests`, trang tính Google được cập nhật và quản trị viên nhận tin nhắn Zalo OA khi tích hợp được cấu hình.
 
